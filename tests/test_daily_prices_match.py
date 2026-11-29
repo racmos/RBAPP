@@ -148,9 +148,9 @@ def test_a_slot_proposed_twice_is_a_conflict_for_both(catalog):
 
 
 def test_the_product_of_the_cards_own_set_owns_the_slot_against_a_promo_fallback(catalog):
-    """Origins Promo has no promo card in the catalog, so its product falls back to the Origins
-    card (promo-to-base) and is proposed for the same slot as the Origins product. The Origins
-    product owns the slot (clear); the promo one is the conflict."""
+    """Origins Promo has no promo card in the catalog. The Origins product is clear; since CM-n
+    the promo product no longer falls back to the Origins card (no cross-set auto link): it is
+    `no_candidates` instead of a conflict for the same slot."""
     catalog('037', 'Vi, Destructive', rarity='rare', set_id='OGN')
     db.session.add(RbcmExpansion(rbexp_id=6286, rbexp_rbset_id='OGN'))
     db.session.add(RbcmExpansion(rbexp_id=6322, rbexp_rbset_id='OGNX'))
@@ -159,7 +159,7 @@ def test_the_product_of_the_cards_own_set_owns_the_slot_against_a_promo_fallback
     product(81, 'Vi, Destructive', metacard=50, expansion=6322, price=50.0)
     result = daily_prices.match_clear_cases(DATE)
     assert mappings() == [(80, 'OGN', '037', None, 'auto', 0.7)]
-    assert reasons(result) == [(81, 'conflict')]
+    assert reasons(result) == [(81, 'no_candidates')]   # CM-n: was a conflict via the fallback
 
 
 def test_two_products_of_the_owner_set_do_not_own_the_slot_together(catalog):

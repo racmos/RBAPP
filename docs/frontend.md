@@ -726,6 +726,11 @@ retry, "No card has more printings on Cardmarket than in the catalog." Query
 The Auto-match review (`AutoMatchPanel.tsx`) shows, under an `ambiguous` row whose item has
 `reason_detail: "more_printings_than_cards"` (CM-m S1), "3 printings on Cardmarket, 2 cards here:"
 and the link "create the missing printing" to `matchingTabUrl('missing', {printings: set_id})`.
+Under a `no_candidates` row with `reason_detail: "other_set_only"` (CM-n S1) it shows
+`admin:matching.review.otherSetOnly` "Only found in another set (OGN-001, SFD-030): create the card
+in PROK or link it by hand." (the `detail.candidates` as `SET-ID`, the mapped set `detail.set_id`);
+the row keeps its Choose / Create card buttons. `CardmarketReviewItem` is a union on
+`reason_detail`; MSW fixture `OTHER_SET_REVIEW_ITEM`, test `Lists.test.tsx`.
 `matching/format.ts::matchingTabUrl(tab, params)` is the one helper that builds a workbench tab
 URL (since CM-l: `matchingTabUrl('prepare', {view: 'missing', printings})`). The audit screen
 labels `cardmarket.missing_printings.create` "Create missing signed printings" and links it to

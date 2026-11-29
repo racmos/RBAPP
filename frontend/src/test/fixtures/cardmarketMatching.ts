@@ -208,6 +208,23 @@ export const PRINTINGS_REVIEW_ITEM = {
   ],
 };
 
+/** CM-n S1: a product of a mapped expansion whose set has no card of its name. */
+export const OTHER_SET_REVIEW_ITEM = {
+  product_id: 930001,
+  name: 'Annie, Fiery',
+  expansion_id: 6700,
+  reason: 'no_candidates',
+  candidates: [],
+  reason_detail: 'other_set_only',
+  detail: {
+    set_id: 'PROK',
+    candidates: [
+      { set: 'OGN', id: '001', name: 'Annie, Fiery' },
+      { set: 'SFD', id: '030', name: 'Annie, Fiery' },
+    ],
+  },
+};
+
 export const PREVIEW = {
   date: '2026-11-06',
   proposed: 5,

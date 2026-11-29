@@ -25,6 +25,9 @@ MATCHER_CONFIDENCE = 0.7
 # Why an `ambiguous` review item is ambiguous, when it is known (CM-m S1): its card group has
 # more products on Cardmarket than free cards of its own set (a printing is missing).
 MORE_PRINTINGS = 'more_printings_than_cards'
+# Why a `no_candidates` review item has no candidate, when known (CM-n S1): its expansion is
+# mapped to a set that has no card of its name, and only other sets have one.
+OTHER_SET_ONLY = 'other_set_only'
 
 
 class ValidationFailed(Exception):
@@ -95,7 +98,8 @@ class _Candidates:
     def set_of(self, product):
         return self.exp_to_set.get(product.rbprd_id_expansion or 0)
 
-    def of(self, product, group):
+    def named(self, group):
+        """Every card, of any set, with a normalised name of the group."""
         names = {matcher.normalize_name(p.rbprd_name) for p in group if p.rbprd_name}
         names.discard('')
         found, seen = [], set()
@@ -105,24 +109,32 @@ class _Candidates:
                 if key not in seen:
                     seen.add(key)
                     found.append(card)
+        return found
+
+    def of(self, product, group):
+        found = self.named(group)
         if not found:
             return []
         partition = [p for p in group if self.set_of(p) == self.set_of(product)]
         return list(matcher._get_partition_candidates(found, partition, self.exp_to_set))
 
 
-def _review_item(product, reason: str, candidates, detail=None) -> dict:
+def _card_refs(cards) -> list[dict]:
+    return [{'set': c.rbcar_rbset_id, 'id': c.rbcar_id, 'name': c.rbcar_name}
+            for c in sorted(cards, key=lambda c: (c.rbcar_rbset_id, c.rbcar_id))]
+
+
+def _review_item(product, reason: str, candidates, detail=None,
+                 reason_detail: str = MORE_PRINTINGS) -> dict:
     item = {
         'product_id': product.rbprd_id_product,
         'name': product.rbprd_name,
         'expansion_id': product.rbprd_id_expansion,
         'reason': reason,
-        'candidates': [{'set': c.rbcar_rbset_id, 'id': c.rbcar_id, 'name': c.rbcar_name}
-                       for c in sorted(candidates,
-                                       key=lambda c: (c.rbcar_rbset_id, c.rbcar_id))],
+        'candidates': _card_refs(candidates),
     }
     if detail is not None:
-        item['reason_detail'] = MORE_PRINTINGS
+        item['reason_detail'] = reason_detail
         item['detail'] = detail
     return item
 
@@ -143,9 +155,9 @@ def _printings_detail(set_id, cards, rivals, in_set, taken) -> dict | None:
 
 def _owns_the_slot(product, slot, users, candidates) -> bool:
     """Several products are proposed for one slot. The product of the card's own set owns it
-    when it is the only one that comes from that set: the others reached the card through the
-    promo-to-base fallback (an Origins Promo product with no promo card in our catalog proposes
-    the Origins card), so they are the conflict, not the Origins product."""
+    when it is the only one that comes from that set: the others reached the card from another
+    set (since CM-n only a token does, or a product of an unmapped expansion), so they are the
+    conflict, not the product of the card's own set."""
     owners = [one for one in users if candidates.set_of(one) == slot[0]]
     return len(owners) == 1 and owners[0] is product
 
@@ -171,13 +183,29 @@ def _paired_by_rank(rivals, free, prices, taken) -> bool:
             and len(cost) - len(priced) <= 1)
 
 
+def _no_candidates_item(product, group, candidates) -> dict:
+    """The `no_candidates` review item; CM-n S1: when the product's expansion is mapped to a set
+    with no card of its name, the cards of that name in other sets (where the old fallback would
+    have linked it) as `reason_detail: other_set_only`, `detail {set_id, candidates}`."""
+    own_set = candidates.set_of(product)
+    elsewhere = candidates.named(group) if own_set else []
+    if not elsewhere:
+        return _review_item(product, 'no_candidates', [])
+    return _review_item(product, 'no_candidates', [],
+                        {'set_id': own_set, 'candidates': _card_refs(elsewhere)},
+                        OTHER_SET_ONLY)
+
+
 def classify_unmapped(date: str) -> dict:
     """Decide, without writing, what `match_clear_cases` does with the unmapped
     singles of `date`: `{links: [(product id, (set, card, foil))], review: [every
     review item], proposed: pairs auto_match proposes}` (CM-b preview and review).
     An `ambiguous` item whose card group has more products than free cards of its own set
     also carries `reason_detail: more_printings_than_cards` and `detail {products, cards,
-    set_id}` (CM-m S1).
+    set_id}` (CM-m S1). A `no_candidates` item of a mapped expansion whose set has no card of
+    its name while other sets have one carries `reason_detail: other_set_only` and `detail
+    {set_id, candidates}` (the cards of the other sets; CM-n S1: auto-match never links across
+    sets, tokens excepted).
 
     Clear case: the only unmapped product of its metacard group in its set (the set of
     its expansion; products of other sets do not compete), with exactly
@@ -235,8 +263,9 @@ def classify_unmapped(date: str) -> dict:
         # even when the metacard also has Spiritforged products.
         rivals = [q for q in group if candidates.set_of(q) == candidates.set_of(p)]
         if not cards:
-            reason = 'no_candidates'
-        elif not free:
+            review.append(_no_candidates_item(p, group, candidates))
+            continue
+        if not free:
             reason = 'conflict'
         elif len(rivals) == 1 and len(free) > 1:
             reason = 'ambiguous'
