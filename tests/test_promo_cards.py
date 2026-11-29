@@ -465,8 +465,8 @@ class TestAutoMatchAfterwards:
     def test_vayne_shape_promo_product_becomes_clear_and_links_to_ognx_035(
             self, admin_client, data):
         before = daily_prices.classify_unmapped(D2)
-        # without OGNX/035 the promo product falls back to OGN/035, held by the OGN product
-        assert decided_reasons(before)[1001] == 'conflict'
+        # CM-n: without OGNX/035 the promo product no longer falls back to OGN/035 (was a conflict)
+        assert decided_reasons(before)[1001] == 'no_candidates'
         ok(admin_client.post(URL, json={'set_id': 'OGNX', 'product_ids': [1001]}), 201)
         after = daily_prices.classify_unmapped(D2)
         assert (1001, ('OGNX', '035', None)) in after['links']

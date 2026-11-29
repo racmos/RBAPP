@@ -464,19 +464,32 @@ export type CardmarketProposed = {
   card_name: string;
   foil: CardmarketFoil;
 };
+export type CardmarketReviewCard = { set: string; id: string; name: string };
 export type CardmarketReviewItem = {
   product_id: number;
   name: string;
   expansion_id: number | null;
   reason: string;
-  candidates: { set: string; id: string; name: string }[];
+  candidates: CardmarketReviewCard[];
+} & (
+  | { reason_detail?: undefined; detail?: undefined }
   /**
    * CM-m S1: why an `ambiguous` item is ambiguous, when known: its card group has more
    * products on Cardmarket than cards of its set (`products` counts the linked ones too).
    */
-  reason_detail?: 'more_printings_than_cards';
-  detail?: { products: number; cards: number; set_id: string };
-};
+  | {
+      reason_detail: 'more_printings_than_cards';
+      detail: { products: number; cards: number; set_id: string };
+    }
+  /**
+   * CM-n S1: a `no_candidates` item of an expansion mapped to `set_id`, which has no card of its
+   * name; `candidates` are the cards of that name in other sets (never linked automatically).
+   */
+  | {
+      reason_detail: 'other_set_only';
+      detail: { set_id: string; candidates: CardmarketReviewCard[] };
+    }
+);
 export type CardmarketPreview = {
   date: string | null;
   proposed: number;

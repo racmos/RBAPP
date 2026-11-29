@@ -136,13 +136,14 @@ class TestMatcherAndDailyDecision:
         assert links == {} and set(review.values()) == {'ambiguous'}
 
     def test_the_slot_owner_rule_is_unchanged(self, catalog):
-        """#162: the product of the card's own set owns a slot a promo fallback also wants."""
+        """#162: the product of the card's own set keeps its slot; since CM-n the promo product
+        no longer falls back to the base card, so it is `no_candidates` (was the conflict)."""
         card('OGN', '090', 'Vi, Destructive', 'Rare')
         product(84, 'Vi, Destructive', 50, None, expansion=6286)
         product(85, 'Vi, Destructive', 50, 50.0, expansion=6322)
         db.session.commit()
         links, review = decided()
-        assert links == {84: ('OGN', '090', None)} and review == {85: 'conflict'}
+        assert links == {84: ('OGN', '090', None)} and review == {85: 'no_candidates'}
 
 
 class TestPromoPlan:

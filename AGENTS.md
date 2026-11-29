@@ -167,7 +167,7 @@ riftbound/
 │   │   ├── wishlists.py     # wishlists of a user (F3-f-2): lazy default list, 20 lists / 100 lines, star, order, line merge, move/copy; raise_lines (F5-f: lines raised to a count, never summed); WishlistLine read model (market, reached, owned indicators) in a fixed number of statements; cheapest_market (the one line price rule)
 │   │   ├── wishlist_alerts.py # price alerts (F4-g-2): raise_alerts(price_date) one alert per user, target and price date (any line at or below its max; idempotent), list_alerts, alert_lists (lists holding the card now), mark_read
 │   │   ├── locations.py     # locations CRUD, order, lock, suggest_next_code, assign/move/remove copies, take_copies in order, release (F16-a)
-│   │   ├── daily_prices.py  # validate_load, classify_unmapped (read-only clear/doubtful decision, CM-b), add_links, match_clear_cases (daily_prices job, F4-b); CM-m S1: an ambiguous review item whose group has more products than free cards of its set carries `reason_detail: more_printings_than_cards`, `detail {products, cards, set_id}`; `_paired_by_rank` accepts one unpriced product (the highest)
+│   │   ├── daily_prices.py  # validate_load, classify_unmapped (read-only clear/doubtful decision, CM-b), add_links, match_clear_cases (daily_prices job, F4-b); CM-m S1: an ambiguous review item whose group has more products than free cards of its set carries `reason_detail: more_printings_than_cards`, `detail {products, cards, set_id}`; `_paired_by_rank` accepts one unpriced product (the highest); CM-n S1: a `no_candidates` item of a mapped set with the name only in other sets carries `reason_detail: other_set_only`, `detail {set_id, candidates}`
 │   │   ├── jobs.py          # enqueue, claim_next, expire_stale, run_pending, list_jobs, last_success_today (job runner)
 │   │   ├── prefs.py         # get_prefs / update_prefs (interface preferences)
 │   │   ├── profile.py       # user_payload (S6; avatar_url from avatars.py, F9-c), me_payload (GET /me: profile + security summary, mfa from mfa.py), update_profile (PATCH /me) (F9-b)
@@ -185,7 +185,7 @@ riftbound/
 │   │   ├── card_images.py   # images_root, card_image_path, card_image_url, import_legacy (CARD_IMAGES_DIR); existing_files / cards_with_files: one directory scan per folder (F13-h)
 │   │   ├── image_upload.py  # F13-h: the one card/product image upload pipeline: process (PNG/JPEG/WebP by magic bytes, 10 MB, 25 Mpx, min short side 200 card / 120 product, exif_transpose, fit inside 640 × 894 / 640 × 640 without upscaling, WebP q85 method 6 without metadata), store_card_image / store_product_image (`<set>_<id>.webp` / `<id>.webp`, `-<n>` when taken, temp file + os.replace), discard / discard_*_family (previous files: only inside the root, only when no row names them), orphans, summary, undo
 │   │   ├── cardmarket_loader.py
-│   │   ├── cardmarket_matcher.py  # auto_match, card_rank_key, price_order (CM-m S5: priced ascending, then the unpriced products = the highest rarity)
+│   │   ├── cardmarket_matcher.py  # auto_match, card_rank_key, price_order (CM-m S5: priced ascending, then the unpriced products = the highest rarity); _get_partition_candidates (CM-n: an expansion mapped to a set offers only that set's cards, then its `COMPANION_SETS` (OGNX: OGSX), tokens (`_is_token`) excepted; unmapped expansions search every set)
 │   │   ├── riot_scraper.py    # gallery fetch + parse only; writes go through riot_sync.py
 │   │   └── riot_sync.py     # fetch_gallery, window_for, sync (per-set savepoints)
 │   ├── schemas/             # Pydantic

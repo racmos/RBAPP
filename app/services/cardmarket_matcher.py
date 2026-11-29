@@ -161,51 +161,53 @@ def _is_rune(card: RbCard) -> bool:
     return 'rune' in (card.rbcar_type or '').lower()
 
 
+# CM-n S8 (owner addendum 2026-11-29): the extra sets the products of an expansion mapped to a
+# set may be linked to, keyed by that set. Cardmarket has ONE promo expansion, "Origins Promos"
+# (mapped to OGNX), whose products are the promos of Origins (OGN -> our OGNX) AND of Proving
+# Grounds (OGS -> our OGSX). Its own set is preferred; never the base sets OGN / OGS.
+COMPANION_SETS: dict[str, tuple[str, ...]] = {'OGNX': ('OGSX',)}
+
+
+def _is_token(card: RbCard) -> bool:
+    """A token card (`Token`, `Token Unit`, `Token Gear`, ...: the type starts with Token)."""
+    return (card.rbcar_type or '').strip().lower().startswith('token')
+
+
 def _get_partition_candidates(
     candidates: list[RbCard],
     partition_prods: list[RbcmProduct],
     exp_to_set: dict[int, str],
 ) -> list[RbCard]:
-    """Resuelve candidatos para una partición de productos del mismo set.
+    """The cards a partition of products of one expansion set may be linked to (CM-n).
 
-    Si existen candidatos del set exacto, sólo se usan esos. Si no, cae al
-    comportamiento previo: considerar el set base + su variante promo (X).
+    - Expansion not mapped to a set (or no expansion): every card of the name (S3).
+    - Expansion mapped to set S: only the cards of S (S1), then, when S has none, those of its
+      companion sets (`COMPANION_SETS`, S8). When neither has one, nothing: a promo
+      product before its promo card exists, or a product of a new set (PROK) before its cards,
+      must not take the card of another set (owner incidents 2026-11-27..29); the review lists
+      it as `no_candidates` / `other_set_only`. This also covers the basic runes, which are per
+      set.
+    - Exception (S2): token cards (`_is_token`) may still be linked across sets, since
+      Cardmarket repeats one token product in several expansions while the catalog has one token
+      card per set; S's base / promo twin set (`OGN` <-> `OGNX`) is preferred, then any set.
     """
-    exact_sets = []
-    seen_exact_sets = set()
-    for prod in partition_prods:
-        exact_set = exp_to_set.get(prod.rbprd_id_expansion or 0)
-        if exact_set and exact_set not in seen_exact_sets:
-            seen_exact_sets.add(exact_set)
-            exact_sets.append(exact_set)
+    own_sets = {exp_to_set.get(prod.rbprd_id_expansion or 0) for prod in partition_prods}
+    own_sets.discard(None)
+    if not own_sets:
+        return candidates
 
-    exact_candidates = [
-        c for c in candidates
-        if c.rbcar_rbset_id in seen_exact_sets
-    ]
-    if exact_candidates:
-        return exact_candidates
+    own = [c for c in candidates if c.rbcar_rbset_id in own_sets]
+    if own:
+        return own
 
-    # Basic runes are per set (each set has its own `R01` and `R01a`): a rune product of a set
-    # whose expansion is mapped but which has no rune card in the catalog yet has no candidate,
-    # instead of being offered the runes of other sets or, for a promo set, of its base set.
-    if seen_exact_sets and candidates and all(_is_rune(c) for c in candidates):
-        return []
+    companions = {extra for sid in own_sets for extra in COMPANION_SETS.get(sid, ())}
+    companion = [c for c in candidates if c.rbcar_rbset_id in companions]
+    if companion:
+        return companion
 
-    related_sets = set()
-    for sid in exact_sets:
-        related_sets.add(sid)
-        if sid.endswith('X'):
-            related_sets.add(sid[:-1])
-        else:
-            related_sets.add(sid + 'X')
-
-    if related_sets:
-        preferred = [c for c in candidates if c.rbcar_rbset_id in related_sets]
-        if preferred:
-            return preferred
-
-    return candidates
+    tokens = [c for c in candidates if _is_token(c)]
+    twins = {sid[:-1] if sid.endswith('X') else sid + 'X' for sid in own_sets}
+    return [c for c in tokens if c.rbcar_rbset_id in twins] or tokens
 
 
 def _group_products_by_metacard(ignored: set | None = None):
@@ -403,6 +405,10 @@ def auto_match(dry_run: bool = False, max_groups: Optional[int] = None) -> dict:
                 partition_prods=partition_prods,
                 exp_to_set=exp_to_set,
             )
+            if not partition_candidates:
+                # CM-n: the mapped set has no card of the name (cards of other sets only)
+                no_candidates += len(partition_prods)
+                continue
 
             # Generar slots ordenados por rank_key creciente
             partition_candidates.sort(key=card_rank_key)

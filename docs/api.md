@@ -1894,8 +1894,17 @@ apply runs synchronously and is bounded.
   (no price row, or every price empty) sorts after every priced product of its group (`matcher.price_order`), so it
   takes the highest-rank card; a group with exactly one unpriced product and as many single-slot cards is a clear
   case (the matcher proposes the same order); two or more unpriced products in one group stay ambiguous.
-  When a promo product falls back to a base-set card (its promo set has no card in the catalog) and so competes
-  for the same slot, the product of the card's own set owns the slot and the promo one is the conflict.
+  **No cross-set auto links (CM-n, 2026-11-29):** a product whose expansion is mapped to a set S is matched only
+  against the cards of S (the manual Apply and the daily job alike). When S has no card of its name (a promo set
+  before its promo cards exist, a new set such as PROK before its cards) the product is never linked or proposed: it
+  is a `no_candidates` review item with `reason_detail: "other_set_only"`. Exception: token cards (type starting
+  with `Token`) may still be linked across sets, preferring S's base / promo twin (`OGN` <-> `OGNX`), then any set.
+  Companion sets (CM-n S8): `cardmarket_matcher.COMPANION_SETS = {'OGNX': ('OGSX',)}` adds extra sets for the
+  products of an expansion mapped to a key set (Cardmarket's one "Origins Promos" expansion, mapped to OGNX, holds
+  the Origins and the Proving Grounds promos): its products may link to OGNX first, then OGSX, never to OGN / OGS.
+  A product of an unmapped expansion is still matched by name across every set. When two products compete for the
+  same slot (a cross-set token, an unmapped expansion), the product of the card's own set owns the slot and the
+  other one is the conflict (#162). Links already stored are never changed.
   as the daily job does (`auto`, 0.7). The doubtful ones are never linked (the legacy
   auto-match links every proposal; that stays only in the legacy page). Audit
   `cardmarket.auto_match` (target `cardmarket`, id the date) `{linked, clear, doubtful,
@@ -1912,6 +1921,13 @@ apply runs synchronously and is bounded.
   product of the group in that set, linked ones too; `cards` = the cards of that set found by
   name; e.g. `{products: 3, cards: 2, set_id: "RAD"}`). Other items are unchanged (no key added).
   The same keys appear in the preview `review` and the daily job result.
+  **CM-n S1 (additive):** a `no_candidates` item of an expansion mapped to a set that has no card of
+  its name, while other sets have one, carries `reason_detail: "other_set_only"` and `detail:
+  {set_id, candidates: [{set, id, name}]}` (`set_id` = the mapped set, `candidates` = every card of
+  that name in other sets, by set then id; the item's own `candidates` stays `[]`), e.g.
+  `{product_id: 900, name: "Annie, Fiery", expansion_id: 6700, reason: "no_candidates",
+  candidates: [], reason_detail: "other_set_only", detail: {set_id: "PROK", candidates: [{set:
+  "OGN", id: "001", name: "Annie, Fiery"}]}}`. A rune of a set without that rune reads the same.
 
 Not ported: the legacy unmap by card (`rbset_id` + `rbcar_id`; unlink by Cardmarket id
 instead), the legacy unified mapped + unmapped browser (split into `unmatched` and `links`),

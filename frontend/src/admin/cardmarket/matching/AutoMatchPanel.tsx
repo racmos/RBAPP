@@ -176,7 +176,8 @@ function ProposedTable({ links }: { links: CardmarketProposed[] }) {
 
 /**
  * The doubtful cases of the latest load, by reason; each opens the link dialog. An ambiguous
- * legend with more Cardmarket printings than cards (CM-m) links to the extra printings.
+ * legend with more Cardmarket printings than cards (CM-m) links to the extra printings; a product
+ * whose mapped set has no card of its name says where the name was found (CM-n).
  */
 function ReviewSection({ params, setParam, setPage, offline, openDialog }: PanelProps) {
   const { t } = useTranslation('admin');
@@ -216,7 +217,15 @@ function ReviewSection({ params, setParam, setPage, offline, openDialog }: Panel
                         .join('; '),
                     })}
               </span>
-              {item.reason_detail === 'more_printings_than_cards' && item.detail && (
+              {item.reason_detail === 'other_set_only' && (
+                <span className={styles.muted}>
+                  {t('matching.review.otherSetOnly', {
+                    cards: item.detail.candidates.map((one) => cardRef(one.set, one.id)).join(', '),
+                    set: item.detail.set_id,
+                  })}
+                </span>
+              )}
+              {item.reason_detail === 'more_printings_than_cards' && (
                 <span className={styles.muted}>
                   {t('matching.review.morePrintings', {
                     count: item.detail.cards,

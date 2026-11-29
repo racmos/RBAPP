@@ -686,6 +686,7 @@
       "morePrintings_one": "{{products}} printings on Cardmarket, {{count}} card here:",
       "morePrintings_other": "{{products}} printings on Cardmarket, {{count}} cards here:",
       "createPrinting": "create the missing printing",
+      "otherSetOnly": "Only found in another set ({{cards}}): create the card in {{set}} or link it by hand.",
       "emptyTitle": "Nothing to review",
       "emptyBody": "No doubtful case in the latest load."
     },

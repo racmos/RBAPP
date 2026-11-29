@@ -560,9 +560,9 @@ class TestAutoMatchAfterwards:
         sfd = {3001: ('SFD', '189', None), 3002: ('SFD', '244', None),
                3003: ('SFD', '244s', None)}
         links, review = decided(daily_prices.classify_unmapped(D2))
-        # without the PLAT cards the PLAT products reach the SFD cards: not clear
+        # CM-n: without the PLAT cards the PLAT products no longer reach the SFD cards: no candidate
         for pid in (4001, 4014):
-            assert pid not in links and review[pid] in {'ambiguous', 'conflict'}
+            assert pid not in links and review[pid] == 'no_candidates'
         assert {pid: links[pid] for pid in sfd} == sfd
 
         ok(admin_client.post(URL, json={'set_id': 'PLAT', 'product_ids': [4001, 4014]}), 201)

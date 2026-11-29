@@ -7,6 +7,7 @@ import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
 import { clearToasts } from '@/components/ui/toastStore';
 import {
+  OTHER_SET_REVIEW_ITEM,
   PREVIEW,
   PRINTINGS_REVIEW_ITEM,
   REVIEW_ITEM,
@@ -300,6 +301,25 @@ describe('Auto-match tab (CM-b)', () => {
     expect(await screen.findByRole('combobox', { name: 'Extra printings set' }, LONG)).toHaveValue(
       'RAD',
     );
+  });
+
+  it('a product found only in another set says so and names its own set (CM-n)', async () => {
+    matchingApi({ review: reviewList([OTHER_SET_REVIEW_ITEM, REVIEW_ITEM]) });
+    await openTab('auto');
+    const review = await screen.findByRole('list', { name: 'Products to review' }, LONG);
+    const [annie, ahri] = within(review).getAllByRole('listitem');
+    expect(within(annie!).getByText('No candidates')).toBeVisible();
+    expect(within(annie!).getByText('No candidates.')).toBeVisible();
+    expect(
+      within(annie!).getByText(
+        'Only found in another set (OGN-001, SFD-030): create the card in PROK or link it by hand.',
+      ),
+    ).toBeVisible();
+    expect(
+      within(annie!).getByRole('button', { name: 'Create a card for Annie, Fiery' }),
+    ).toBeVisible();
+    // an item without the detail keeps its row as before
+    expect(within(ahri!).queryByText(/Only found in another set/)).toBeNull();
   });
 
   it('one card here is said in the singular (CM-m)', async () => {

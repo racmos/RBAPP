@@ -506,8 +506,9 @@ back, empty), restart; the values come back only by restoring the dump.
 ## Missing promo cards (CM-h)
 
 Riot's gallery does not publish the promo sets, so after the production reset OGNX, SFDX, UNLX,
-VENX, RADX, ... have no cards and their Cardmarket products stay unmatched (`no_candidates` for
-runes, `conflict` when the matcher falls back to the base set's card). Owner rule (2026-11-23): a
+VENX, RADX, ... have no cards and their Cardmarket products stay unmatched (`no_candidates`; since
+CM-n the matcher never falls back to the base set's card, the review says "Only found in another
+set"). Owner rule (2026-11-23): a
 promo card has the same card id as its base card, in the set whose id is the base set id followed
 by `X` (OGN/035 → OGNX/035). PROK and any other id that does not end in `X`, or whose base set
 does not exist, are refused until the owner gives their convention; PLAT has its own rule (CM-k,
@@ -615,6 +616,32 @@ ambiguous (CM-h decision A); the slot owner rule (#162) is unchanged.
 
 Undo: a wrong signed card is deleted in Admin → Cards (only while no collection line or deck uses
 it; unlink its Cardmarket products first). Deploy = pull, restart, frontend build.
+
+## No cross-set auto links (CM-n)
+
+Rule (2026-11-29, after three incidents: promo products linked to their base cards (157, then 89),
+the 49 PROK products linked to OGN cards, an OGNX product re-linked to OGN-13 foil S after an
+unlink): Auto-match (Matching → Auto-match → Apply and the daily `daily_prices` job) links a
+product of an expansion **mapped** to a set only to a card of **that** set. When the set has no
+card of the product's name the product is not linked; the Auto-match review lists it as **No
+candidates** with "Only found in another set (OGN-001): create the card in PROK or link it by
+hand.". Then either create the card in the right set (Prepare → Missing cards for a promo set or
+PLAT; Create card on the To link row, CM-i, for the rest) and run Auto-match, or link it by hand.
+Exceptions: **tokens** (type `Token…`) may still be linked to the token card of another set
+(Cardmarket repeats one token product in several expansions); a product of an **unmapped**
+expansion is still matched by name in every set (map the expansion first, Prepare → Expansions).
+**Companion sets:** Cardmarket has one "Origins Promos" expansion (mapped to OGNX) holding the
+promos of Origins and of Proving Grounds, so its products may also link to OGSX
+(`app/services/cardmarket_matcher.py::COMPANION_SETS = {'OGNX': ('OGSX',)}`; OGNX first, never OGN
+/ OGS). Another such case is a code change to that constant. For an Origins Promos product named
+only in OGS the review says "create the card in OGNX": the card belongs in OGSX (the OGSX Missing
+cards plan is a follow-up).
+
+Links already stored are not touched: the wrong cross-set links of the incidents stay in Linked →
+Conflicts until unlinked once by hand; the next daily run no longer re-creates them. Read-only
+check after the deploy: Auto-match → Preview has no clear link whose card set differs from the
+product's mapped set. Deploy = pull, restart, frontend build; no migration. Rollback = revert the
+commit (the old fallback returns; nothing to undo in the data).
 
 ## Missing runes and promo cards by copying a sibling (CM-i)
 
