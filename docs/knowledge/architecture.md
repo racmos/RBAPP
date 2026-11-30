@@ -331,7 +331,8 @@ repeats it on PostgreSQL 18. Runbook: `docs/migrations.md`.
 - `card_images.py`: the images root, image URLs, safe write paths and the legacy copy (see 2.4).
 - `cardmarket_loader.py`: `CardmarketLoader.run()` downloads price guide, singles and non-singles JSON from
   the allow-listed host, hashes them, loads `rbcm_*` (price guide always reloads; products only when the
-  hash changed), records `rbcm_load_history`. `CARDMARKET_URLS`, `validate_override_url`.
+  hash changed), records `rbcm_load_history`. `CARDMARKET_URLS`, `validate_override_url`. It never links
+  products to cards (CM-p): the `daily_prices` job runs `daily_prices.match_clear_cases` after it.
 - `cardmarket_matcher.py`: `auto_match(dry_run, max_groups)` pairs unmapped products to cards by metacard,
   normalised name and price/rarity ranking (Basic Rune: one slot without foil; common/uncommon: normal and
   foil slots; rare/epic: separate card entries), writing `rbcm_product_card_map`.

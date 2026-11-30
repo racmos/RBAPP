@@ -88,8 +88,8 @@ def seed_yesterday():
 
 def seed_catalog():
     """Cards for the fixture products (tests/fixtures/cardmarket/singles.json):
-    1001 matches 'Exact Card' by exact name (loader rule), 1002 is the only
-    clear matcher case, 1003/1004 share a metacard, 1005 has no card, 1006 is
+    1001 'Exact Card' (a common: foil slot N) and 1002 are the clear matcher
+    cases (since CM-p the loader links nothing), 1003/1004 share a metacard, 1005 has no card, 1006 is
     ignored, 1007's slot is taken by product 999, 1008/1009 both want 008."""
     db.session.add(RbSet(rbset_id='OGN', rbset_name='Origins', rbset_ncard=10))
     for car_id, name, rarity in [('001', 'Exact Card', 'common'), ('002', 'Clear Hero', 'rare'),
@@ -113,7 +113,8 @@ def mappings():
 
 
 SEEDED_MAP = [(999, 'OGN', '007', None, 'manual', None)]
-EXACT_MAP = (1001, 'OGN', '001', None, 'auto', 1.0)
+# CM-p: linked by match_clear_cases (slot N, 0.7), no longer by the loader's name pass (None, 1.0)
+EXACT_MAP = (1001, 'OGN', '001', 'N', 'auto', 0.7)
 CLEAR_MAP = (1002, 'OGN', '002', None, 'auto', 0.7)
 
 
@@ -191,8 +192,9 @@ def test_success_links_the_clear_cases_and_lists_the_rest(app, cli, cardmarket_f
     job = run_job(cli)
     assert job.rbjob_result == {
         'validation': VALIDATION,
-        # proposed: 1002, 1003, 1004, 1008, 1009 (1007 has no free slot)
-        'auto_match': {'linked': 1, 'proposed': 5, 'review': 7},
+        # proposed: 1001, 1002, 1003, 1004, 1008, 1009 (1007 has no free slot); CM-p: 1001 is
+        # now linked here (the loader no longer links it first), so linked 2 and proposed 6
+        'auto_match': {'linked': 2, 'proposed': 6, 'review': 7},
         'review': REVIEW,
         'review_total': 7,
         'queued': [],
@@ -290,8 +292,8 @@ def test_a_failed_validation_runs_no_auto_match(app, cli, cardmarket_files):
     seed_catalog()
     cardmarket_files['price_guide'] = {'priceGuides': []}
     run_job(cli, expected='error')
-    # only the loader's exact-name rule linked a product; 1002 was not linked
-    assert mappings() == [*SEEDED_MAP, EXACT_MAP]
+    # CM-p: the loader links nothing, so neither 1001 nor 1002 was linked
+    assert mappings() == SEEDED_MAP
 
 
 @pytest.mark.parametrize('missing', ['price_guide', 'singles', 'nonsingles'])
