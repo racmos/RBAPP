@@ -8,6 +8,7 @@ from flask_limiter.util import get_remote_address
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 import os
+import sys
 
 from app.db_schema import MIGRATE_OPTIONS
 from config import engine_options, load_settings, resolve_env, validate_settings
@@ -72,13 +73,22 @@ def create_app(**overrides):
     Flow (D1, D2): load `.env` if development -> resolve RB_ENV -> read the
     environment -> apply `overrides` (tests) -> compute engine options from the
     FINAL database URI -> validate. Validation runs last so overrides count.
+
+    `flask config check` (F12-a S13) gets a minimal app holding only that command, so it can
+    report an environment this factory would refuse.
     """
     _maybe_load_dotenv()
+    from app.cli.config import is_config_check, minimal_app
+    if is_config_check(sys.argv):
+        return minimal_app()
     env = resolve_env(os.environ)
 
     # No static route: the Jinja web is gone and nothing is served from app/static
     # (`flask images import-legacy` reads app/static/images/cards from disk).
     app = Flask(__name__, static_folder=None)
+    # One redacted line per event, with the request id (F12-a S5-S8).
+    from app.logging_setup import RequestLogMiddleware, configure_logging
+    configure_logging(app)
     app.config.update(load_settings(env, os.environ))
 
     # Apply test configuration overrides before initializing extensions
@@ -130,6 +140,11 @@ def create_app(**overrides):
     )
     # A bearer request under /riftbound/api/v1/ never sees its cookies (F9-h S7, S9).
     app.wsgi_app = api_keys.BearerCookieGuard(app.wsgi_app)
+    # Outermost: request id, `X-Request-ID` header and the access line of every request (F12-a).
+    app.wsgi_app = RequestLogMiddleware(app.wsgi_app)
+    # Security headers on every response, never overwriting a view's own (F12-a S9, S10).
+    from app.security import apply_security_headers
+    app.after_request(apply_security_headers)
 
     # Card images (/riftbound/media/cards/), served from CARD_IMAGES_DIR (M-d)
     from app.routes.media import media_bp

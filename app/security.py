@@ -14,6 +14,9 @@ Re-authentication (F9-b S9, S10): `reauth_required` lets a sensitive request thr
 when the CURRENT session re-authenticated (signed in, or `POST /me/reauth`) within
 `REAUTH_WINDOW`; otherwise a 403 `reauth_required` with the methods the caller can use.
 It goes under `login_required` (and under `validate_json` when `when` reads the body).
+
+Security headers (F12-a S9, S10, F12-R22): `apply_security_headers` runs after every request
+(`app.after_request`) and never overwrites a header the view already set.
 """
 from datetime import timedelta
 from functools import wraps
@@ -29,6 +32,30 @@ from app.utils import clock
 
 REAUTH_WINDOW = timedelta(minutes=10)
 REAUTH_MESSAGE = 'Confirm your identity to continue'
+
+# Every response (S9).
+SECURITY_HEADERS = (
+    ('X-Content-Type-Options', 'nosniff'),
+    ('Referrer-Policy', 'strict-origin-when-cross-origin'),
+    ('Permissions-Policy', 'camera=(), microphone=(), geolocation=()'),
+)
+# HTML responses only (S10): framing by this origin only. An enforcing policy the view already
+# set (F12-b) carries its own frame-ancestors, so none is added then.
+HTML_SECURITY_HEADERS = (
+    ('X-Frame-Options', 'SAMEORIGIN'),
+    ('Content-Security-Policy', "frame-ancestors 'self'"),
+)
+
+
+def apply_security_headers(response):
+    """`after_request` hook: the app's security headers (set once: the proxy stops setting
+    them in F12-f)."""
+    headers = response.headers
+    pairs = SECURITY_HEADERS + (HTML_SECURITY_HEADERS if response.mimetype == 'text/html' else ())
+    for name, value in pairs:
+        if name not in headers:
+            headers[name] = value
+    return response
 
 
 def require_admin():

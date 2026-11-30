@@ -1,0 +1,9 @@
+
+# Gunicorn (gunicorn.conf.py, F12-a)
+# Bind; empty = 127.0.0.1:8000.
+# 0.0.0.0:8000 only if Nginx is on another
+# host (firewall the port).
+RB_BIND=
+# Workers; empty = 2 x CPU + 1,
+# capped by RAM (150 MB each).
+RB_WORKERS=

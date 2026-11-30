@@ -35,6 +35,8 @@ CONFIG_ENV_NAMES = (
     'AVATAR_DIR',
     # F9-d
     'TOTP_ENCRYPTION_KEY',
+    # F12-a (gunicorn.conf.py)
+    'RB_BIND', 'RB_WORKERS',
 )
 
 # F9-d S2: one Fernet key per test session for the default `app` (2FA available in tests).
