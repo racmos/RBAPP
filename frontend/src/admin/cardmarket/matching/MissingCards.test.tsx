@@ -8,8 +8,10 @@ import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
 import { clearToasts } from '@/components/ui/toastStore';
 import {
+  COMPANION_PROMO_SETS,
   PROMO_ITEMS,
   callsTo,
+  companionPlan,
   matchingApi,
   platedPlan,
   promoItem,
@@ -402,6 +404,107 @@ describe('Missing cards of PLAT, the plated cards (CM-k)', () => {
     expect(within(ornn).getByText('SFD-189 → PLAT-sfd189')).toBeVisible();
     expect(within(ornn).getByText(/^PLAT-189 uses the old id format/)).toBeVisible();
     expect(within(jinx).queryByText(/old id format/)).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  }, 20000);
+});
+
+describe('Companion promo sets: OGNX also fills OGSX (CM-o)', () => {
+  const companionApi = () =>
+    matchingApi({ promoSets: COMPANION_PROMO_SETS, promo: companionPlan() as JsonBodyType });
+
+  it('the select shows OGNX once with its companion, and a note says where its cards go', async () => {
+    companionApi();
+    const user = userEvent.setup();
+    await openTab('');
+    const select = screen.getByRole('combobox', { name: 'Promo set' });
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual([
+      'Choose a promo set',
+      'Origins Promos (OGNX), 3 cards to create + OGSX',
+      'Plated Legends (PLAT), 1 card to create',
+      'Spiritforged Promos (SFDX), nothing to create',
+    ]);
+    const note = 'The OGNX expansion also holds the promos of OGS: their cards go to OGSX.';
+    expect(screen.queryByText(note)).toBeNull();
+    await user.selectOptions(select, 'OGNX');
+    expect(await screen.findByText(note, undefined, LONG)).toBeVisible();
+  });
+
+  it('a Proving Grounds row proposes its OGSX card, tagged with the companion set', async () => {
+    companionApi();
+    await openTab();
+    const table = await screen.findByRole('table', { name: 'Missing promo cards' }, LONG);
+    expect(within(table).getAllByRole('columnheader')[4]!.textContent).toBe('Promo card');
+    const flash = within(rowOf(table, 'Flash (Foil)')).getAllByRole('cell');
+    expect(flash.slice(3).map((cell) => cell.textContent)).toEqual([
+      'OGS-011Flash · Common',
+      'OGSX-011In Proving Grounds Promos',
+      'To createCopy of OGS-011.',
+    ]);
+    // an Origins row keeps its plain promo card
+    expect(within(rowOf(table, 'Vayne, Hunter')).getAllByRole('cell')[4]!.textContent).toBe(
+      'OGNX-035',
+    );
+    const last = (text: string) =>
+      within(rowOf(table, text)).getAllByRole('cell').at(-1)!.textContent;
+    expect(last('Highlander')).toBe(
+      'By handA base card of this name in several sets: OGN-120, OGS-019. Link it by hand.',
+    );
+    expect(last('Nobody Known')).toBe('By handNo card of this name in OGN or OGS.');
+    expect(box('Flash', 5001)).toBeChecked();
+    expect(box('Highlander', 5005)).toBeDisabled();
+  });
+
+  it('one call creates the cards of both sets; the confirm names both', async () => {
+    const calls = companionApi();
+    const user = userEvent.setup();
+    await openTab();
+    await screen.findByRole('table', { name: 'Missing promo cards' }, LONG);
+    await user.click(screen.getByRole('button', { name: 'Create 3 cards' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Create 3 promo cards in OGNX and OGSX?',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Create 3 cards' }));
+    expect(
+      (await screen.findAllByText('3 cards created. Run Auto-match to link their products.'))
+        .length,
+    ).toBeGreaterThan(0);
+    expect(callsTo(calls, 'POST', '/promo-cards').map((call) => call.body)).toEqual([
+      { set_id: 'OGNX', product_ids: [1002, 1003, 1001, 5001, 5002] },
+    ]);
+  });
+
+  it('only OGNX cards checked: the confirm names OGNX alone', async () => {
+    companionApi();
+    const user = userEvent.setup();
+    await openTab();
+    await screen.findByRole('table', { name: 'Missing promo cards' }, LONG);
+    await user.click(box('Flash', 5001));
+    await user.click(screen.getByRole('button', { name: 'Create 2 cards' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Create 2 promo cards in OGNX?' }),
+    ).toBeVisible();
+  });
+
+  it('on a phone the card shows OGS-011 → OGSX-011 and its set; no axe violations', async () => {
+    companionApi();
+    const { container } = await openTab('&set=OGNX', 390);
+    const list = await screen.findByRole('list', { name: 'Missing promo cards' }, LONG);
+    const flash = within(list)
+      .getAllByRole('listitem')
+      .find((item) => within(item).queryByText('Flash (Foil)') !== null)!;
+    expect(within(flash).getByText('OGS-011 → OGSX-011')).toBeVisible();
+    expect(within(flash).getByText('In Proving Grounds Promos')).toBeVisible();
+    expect(await axe(container)).toHaveNoViolations();
+  }, 20000);
+
+  it('has no axe violations on a wide screen', async () => {
+    companionApi();
+    const { container } = await openTab();
+    await screen.findByRole('table', { name: 'Missing promo cards' }, LONG);
     expect(await axe(container)).toHaveNoViolations();
   }, 20000);
 });

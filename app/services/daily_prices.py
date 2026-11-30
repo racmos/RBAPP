@@ -183,17 +183,31 @@ def _paired_by_rank(rivals, free, prices, taken) -> bool:
             and len(cost) - len(priced) <= 1)
 
 
+def _suggested_set(own_set: str, companions, cards) -> str:
+    """CM-o S4: where the card of an `other_set_only` product belongs: the companion set whose
+    base set (the companion id without its last `X`: OGSX -> OGS) holds every candidate card,
+    else the product's own set."""
+    for extra in companions:
+        extra_base = extra[:-1]
+        if all(card.rbcar_rbset_id == extra_base for card in cards):
+            return extra
+    return own_set
+
+
 def _no_candidates_item(product, group, candidates) -> dict:
     """The `no_candidates` review item; CM-n S1: when the product's expansion is mapped to a set
     with no card of its name, the cards of that name in other sets (where the old fallback would
-    have linked it) as `reason_detail: other_set_only`, `detail {set_id, candidates}`."""
+    have linked it) as `reason_detail: other_set_only`, `detail {set_id, candidates}`; CM-o S4:
+    for a set with companion sets (`matcher.COMPANION_SETS`) also `suggested_set`."""
     own_set = candidates.set_of(product)
     elsewhere = candidates.named(group) if own_set else []
     if not elsewhere:
         return _review_item(product, 'no_candidates', [])
-    return _review_item(product, 'no_candidates', [],
-                        {'set_id': own_set, 'candidates': _card_refs(elsewhere)},
-                        OTHER_SET_ONLY)
+    detail = {'set_id': own_set, 'candidates': _card_refs(elsewhere)}
+    companions = matcher.COMPANION_SETS.get(own_set, ())
+    if companions:
+        detail['suggested_set'] = _suggested_set(own_set, companions, elsewhere)
+    return _review_item(product, 'no_candidates', [], detail, OTHER_SET_ONLY)
 
 
 def classify_unmapped(date: str) -> dict:

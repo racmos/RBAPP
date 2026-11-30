@@ -1928,6 +1928,11 @@ apply runs synchronously and is bounded.
   `{product_id: 900, name: "Annie, Fiery", expansion_id: 6700, reason: "no_candidates",
   candidates: [], reason_detail: "other_set_only", detail: {set_id: "PROK", candidates: [{set:
   "OGN", id: "001", name: "Annie, Fiery"}]}}`. A rune of a set without that rune reads the same.
+  **CM-o S4 (additive):** when the mapped set has companion sets (`COMPANION_SETS`, OGNX), the
+  `other_set_only` detail also carries `suggested_set`: the companion (OGSX) when every
+  `detail.candidates` card is in its base set (OGS = the companion id without its last `X`), else
+  the mapped set (`{set_id: "OGNX", suggested_set: "OGSX", candidates: [{set: "OGS", id: "011",
+  name: "Flash"}]}`). Items of a set without companions have no `suggested_set`.
 
 Not ported: the legacy unmap by card (`rbset_id` + `rbcar_id`; unlink by Cardmarket id
 instead), the legacy unified mapped + unmapped browser (split into `unmatched` and `links`),
@@ -2056,7 +2061,9 @@ differs (below). Every other set that does not end in `X` keeps its 400.
   the usable promo sets by id, `date` the latest product date (`YYYY-MM-DD`). `products_missing`
   counts the products whose promo card is still to create (`products_to_create` below),
   `cards_to_create` the cards. Nine SQL statements (session user included) whatever the number of
-  sets and products.
+  sets and products. A set with **companion sets** (CM-o, below) also has `companions: [{id, name,
+  base, base_name}]` and its counts include the companions' cards; the other entries have no
+  `companions` key.
 - `GET /admin/cardmarket/promo-cards?set=OGNX` (the id is upper-cased; any other parameter is a
   400) → `{set: {id, name, base, base_name, expansions}, date, items: [...], summary:
   {cards_to_create, products_to_create, exists, manual, products}}` (`?set=PLAT`: the plated
@@ -2064,8 +2071,22 @@ differs (below). Every other set that does not end in `X` keeps its 400.
   400 `validation_error` with the reason as `message` and `details[0].field = "set"`:
   `Set 'X' does not exist.`, `OGN is not a promo set: a promo set id is its base set id followed
   by X (OGN -> OGNX).`, `The base set SFD of SFDX does not exist.`, `No Cardmarket expansion is
-  mapped to UNLX: map it in the Expansions tab first.` Writes nothing; nine SQL statements
+  mapped to UNLX: map it in the Expansions tab first.`, `OGSX has no Cardmarket expansion of its
+  own: its products are in OGNX.` (a companion set, CM-o). Writes nothing; nine SQL statements
   (session user included) whatever the number of products.
+
+  **Companion sets (CM-o, owner request 2026-11-29).** Cardmarket has one promo expansion,
+  "Origins Promos" (mapped to OGNX), with the promos of Origins (OGN → OGNX) and of Proving
+  Grounds (OGS → OGSX). `cardmarket_matcher.COMPANION_SETS = {'OGNX': ('OGSX',)}` (CM-n S8) is
+  the single source; a companion counts when it exists with its base set. The plan of OGNX
+  (header `companions: [{id: "OGSX", name, base: "OGS", base_name}]`) picks one target set per
+  card group by its base cards: only in OGN → OGNX as below; only in OGS → OGSX
+  (`proposed: {set_id: "OGSX", card_id: <OGS id>}`, a copy of the OGS card, the same pairing,
+  slots (the OGSX links count), price order and rank); in OGN **and** OGS → every product
+  `manual` / `ambiguous_base`, `base` null, `candidates` = those base cards (by set, then id; the
+  only promo-set items with a `candidates` key); no base card → the first of OGNX, OGSX with a
+  promo card of the name, else `no_base_card`. An OGSX card already in the catalog is `exists` /
+  `in_catalog`. `?set=OGSX` is the 400 above. Same statement counts.
 
   The products are the **unmatched singles of the latest load** of the set's expansions (not in
   `rbcm_product_card_map`, not an ignored pair). They are grouped by Cardmarket metacard and
@@ -2136,7 +2157,9 @@ differs (below). Every other set that does not end in `X` keeps its 400.
   it (`unknown`) or whose item is `manual` refuses the whole call with 400 `validation_error`,
   `details[0] = {field: "product_ids", params: {unknown, manual}}` and a message such as
   `These products get no promo card: 1004 (no card slot left: link it by hand).` or `These
-  products are not unmatched products of OGNX: 2001, 9999.`; for PLAT `These products get no
+  products are not unmatched products of OGNX: 2001, 9999.`; with companions (CM-o) `… 5005 (a
+  base card of this name in several sets: OGN-120, OGS-019).` and `… 1010 (no card of this name in
+  OGN or OGS).`; for PLAT `These products get no
   plated card: 4008 (no card of this name in any set).`, `… 4009 (several cards of this name:
   OGN-058, SFD-020).` or `… (its origin card cannot be copied).`; nothing is written. A set that is
   not usable → the 400 of `GET` on `set_id`. The cards are **copies of their base cards**: name,
@@ -2146,7 +2169,9 @@ differs (below). Every other set that does not end in `X` keeps its 400.
   `AdminCardCreate` validation, the set must exist, a card that exists or comes twice is refused:
   409 `already_exists` would answer a race). One transaction with **one** audit row per call:
   `cardmarket.promo_cards.create`, target `set` / the promo set id, details `{set_id, base,
-  created, skipped, products, cards: [created card ids, at most 200]}` (`base` null for PLAT,
+  created, skipped, products, cards: [created card ids, at most 200]}` plus, for a set with
+  companions (CM-o), `sets: {OGNX: n, OGSX: m}` (the cards created per set, every key present;
+  the OGSX cards are created in the same transaction) (`base` null for PLAT,
   whose plated cards copy their origin cards the same way: `created[].base` is the origin; with
   CM-k2 the two products of a legend create two cards, `sfd189` and `sfd244`). Thirteen SQL statements
   (session user included) whatever the number of cards (one insert for all of them). Nothing is

@@ -221,7 +221,7 @@ function ReviewSection({ params, setParam, setPage, offline, openDialog }: Panel
                 <span className={styles.muted}>
                   {t('matching.review.otherSetOnly', {
                     cards: item.detail.candidates.map((one) => cardRef(one.set, one.id)).join(', '),
-                    set: item.detail.set_id,
+                    set: item.detail.suggested_set ?? item.detail.set_id,
                   })}
                 </span>
               )}

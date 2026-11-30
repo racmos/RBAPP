@@ -92,7 +92,8 @@ def test_a_promo_product_waits_for_its_promo_card_then_links_to_it(world):
     assert decided['links'] == [] and proposed() == []
     assert [(i['reason'], i['reason_detail'], i['detail']) for i in decided['review']] == [
         ('no_candidates', 'other_set_only',
-         {'set_id': 'OGNX',
+         # CM-o S4: OGNX has a companion set, so the detail names where the card belongs
+         {'set_id': 'OGNX', 'suggested_set': 'OGNX',
           'candidates': [{'set': 'OGN', 'id': '013', 'name': 'Little Spark'}]})]
     daily_prices.match_clear_cases(DATE)
     assert mappings() == []                       # neither the N nor the S slot of OGN-013
@@ -260,7 +261,8 @@ def test_an_origins_promos_product_named_only_in_the_base_sets_is_not_linked(wor
     item, = result['review']
     assert (item['reason'], item['candidates'], item['reason_detail']) == (
         'no_candidates', [], 'other_set_only')
-    assert item['detail'] == {'set_id': 'OGNX', 'candidates': [
+    # CM-o S4: candidates in OGN and OGS -> the card belongs in the mapped set
+    assert item['detail'] == {'set_id': 'OGNX', 'suggested_set': 'OGNX', 'candidates': [
         {'set': 'OGN', 'id': '012', 'name': 'Proving Strike'},
         {'set': 'OGS', 'id': '012', 'name': 'Proving Strike'}]}
 

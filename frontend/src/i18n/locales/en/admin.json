@@ -821,6 +821,10 @@
       "setOption_one": "{{name}} ({{id}}), {{count}} card to create",
       "setOption_other": "{{name}} ({{id}}), {{count}} cards to create",
       "setOptionNone": "{{name}} ({{id}}), nothing to create",
+      "setOptionCompanions": "{{option}} + {{companions}}",
+      "companionsNote": "The {{set}} expansion also holds the promos of {{bases}}: their cards go to {{companions}}.",
+      "inCompanion": "In {{name}}",
+      "setsJoin": "{{first}} and {{second}}",
       "chooseHint": "Choose a promo set to see its missing cards.",
       "emptySetsTitle": "No promo set to fill",
       "emptySetsBody": "Map the Cardmarket expansion of a promo set (its id is the base set id followed by X, such as OGNX) or of the plated cards (PLAT) in the Expansions tab.",
@@ -857,6 +861,10 @@
         "no_metacard": "Cardmarket gives it no card group: link it by hand.",
         "invalid_base": "Its base card cannot be copied: create the card by hand.",
         "ambiguous_base": "Several origin cards: {{refs}}."
+      },
+      "promoReasons": {
+        "ambiguous_base": "A base card of this name in several sets: {{refs}}. Link it by hand.",
+        "no_base_card_companions": "No card of this name in {{base}} or {{companions}}."
       },
       "platedReasons": {
         "no_base_card": "No card of this name in any set.",

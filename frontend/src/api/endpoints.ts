@@ -487,7 +487,11 @@ export type CardmarketReviewItem = {
    */
   | {
       reason_detail: 'other_set_only';
-      detail: { set_id: string; candidates: CardmarketReviewCard[] };
+      /**
+       * CM-o S4: `suggested_set`, only for a set with companion sets (OGNX): where the card
+       * belongs, the companion (OGSX) when every candidate is in its base set (OGS), else `set_id`.
+       */
+      detail: { set_id: string; suggested_set?: string; candidates: CardmarketReviewCard[] };
     }
 );
 export type CardmarketPreview = {
@@ -717,12 +721,24 @@ export const listCardmarketExpansionProducts = (id: number, query: string, signa
  * no base set (`base` null): each card copies a card of its name in another set, its origin
  * (SFD-189 -> PLAT-sfd189); each printing of a legend in that set gets its own (CM-k2).
  */
+/**
+ * CM-o: a companion promo set whose products are in this set's expansion (OGSX in the Origins
+ * Promos expansion of OGNX); the plan proposes its cards too, as copies of cards of `base`.
+ */
+export type CardmarketPromoCompanion = {
+  id: string;
+  name: string;
+  base: string;
+  base_name: string;
+};
 export type CardmarketPromoSet = {
   id: string;
   name: string;
   base: string | null;
   base_name: string | null;
   expansions: number[];
+  /** CM-o: only on a set with companion sets. */
+  companions?: CardmarketPromoCompanion[];
   /** Products whose promo card is not in the catalog yet. */
   products_missing: number;
   cards_to_create: number;
@@ -730,7 +746,10 @@ export type CardmarketPromoSet = {
 export type CardmarketPromoSets = { date: string | null; sets: CardmarketPromoSet[] };
 /** `create`: the card is to create; `exists`: it is in the catalog; `manual`: link by hand. */
 export type CardmarketPromoStatus = 'create' | 'exists' | 'manual';
-/** `ambiguous_base` (PLAT only): several origin cards of the name, in `candidates`. */
+/**
+ * `ambiguous_base`: several origin cards of the name (PLAT) or base cards of the name in the base
+ * sets of a promo set and of its companions (CM-o: OGN and OGS), in `candidates`.
+ */
 export type CardmarketPromoReason =
   | 'clone'
   | 'in_catalog'
@@ -760,7 +779,10 @@ export type CardmarketPromoItem = {
   products: { id: number; name: string; price: number | null; foil: CardmarketFoil }[];
   /** The base card (the origin card for PLAT) the card copies. */
   base: CardmarketPromoCard | null;
-  /** PLAT items only: the origin cards of an `ambiguous_base` product (else empty). */
+  /**
+   * PLAT items (else empty) and the `ambiguous_base` items of a promo set (CM-o): the origin or
+   * base cards of the name.
+   */
   candidates?: CardmarketPromoCard[];
   /**
    * PLAT items only (CM-k2): the ids of the PLAT cards of this name with the old id format
@@ -778,6 +800,8 @@ export type CardmarketPromoPlan = {
     base: string | null;
     base_name: string | null;
     expansions: number[];
+    /** CM-o: only on a set with companion sets; items may propose cards in them. */
+    companions?: CardmarketPromoCompanion[];
   };
   date: string | null;
   items: CardmarketPromoItem[];

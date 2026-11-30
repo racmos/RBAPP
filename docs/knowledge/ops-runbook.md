@@ -539,6 +539,22 @@ Undo: a wrong promo card is deleted in Admin → Cards (only while no collection
 it; unlink its Cardmarket products first). Nothing to roll back on the server side: the deploy is a
 pull, a restart and a frontend build.
 
+### Companion promo sets (CM-o)
+
+Cardmarket's one "Origins Promos" expansion (mapped to OGNX) also holds the Proving Grounds promos,
+whose cards are OGSX (`COMPANION_SETS = {'OGNX': ('OGSX',)}` in
+`app/services/cardmarket_matcher.py`, the single source; OGSX and OGS must exist). Matching →
+Missing cards → **OGNX** (the select reads "… (OGNX), N cards to create + OGSX"; OGSX itself is
+refused: "OGSX has no Cardmarket expansion of its own: its products are in OGNX.") proposes, per
+card group: an OGN name → `OGNX-<id>` as before; a name only in OGS → `OGS-<id> → OGSX-<id>`
+(tagged "In Proving Grounds Promos"; a copy of the OGS card); a name that is a card of both OGN and
+OGS → **By hand** "A base card of this name in several sets: OGN-…, OGS-…. Link it by hand." (no
+tie-break: link it by hand, or create the card in Admin → Cards). An OGSX card made by hand is
+**In the catalog**; products already linked (to OGSX or OGS cards) are not listed. **Create N
+cards** creates the OGNX and OGSX cards in one transaction, one audit row with `sets {OGNX, OGSX}`.
+Then Auto-match links them (a Proving Grounds promo becomes a clear case on its OGSX card). Undo as
+above.
+
 ### Plated cards (CM-k)
 
 Owner decision 2026-11-24 (option A): set **PLAT** holds the metal copies of cards of other sets
@@ -634,8 +650,8 @@ expansion is still matched by name in every set (map the expansion first, Prepar
 promos of Origins and of Proving Grounds, so its products may also link to OGSX
 (`app/services/cardmarket_matcher.py::COMPANION_SETS = {'OGNX': ('OGSX',)}`; OGNX first, never OGN
 / OGS). Another such case is a code change to that constant. For an Origins Promos product named
-only in OGS the review says "create the card in OGNX": the card belongs in OGSX (the OGSX Missing
-cards plan is a follow-up).
+only in OGS the review says "create the card in OGSX" (CM-o: `detail.suggested_set`), and the
+OGNX Missing cards plan creates that OGSX card (below, "Companion promo sets (CM-o)").
 
 Links already stored are not touched: the wrong cross-set links of the incidents stay in Linked →
 Conflicts until unlinked once by hand; the next daily run no longer re-creates them. Read-only

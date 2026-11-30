@@ -699,6 +699,20 @@ are `string | null`, `CardmarketPromoItem.candidates?` (`CardmarketPromoCard[]`)
 `ambiguous_base`. MSW: `PLATED_ITEMS` / `platedPlan()` in `src/test/fixtures/cardmarketMatching.ts`
 (`?set=PLAT`; PLAT is the second of `PROMO_SETS`).
 
+**Companion promo sets (CM-o).** A set with `companions` (OGNX: the Origins Promos expansion also
+holds the Proving Grounds promos, whose cards go to OGSX) is listed once: "Origins Promos (OGNX), 3
+cards to create + OGSX" (`setOptionCompanions`); with it chosen a muted line under the select says
+"The OGNX expansion also holds the promos of OGS: their cards go to OGSX." (`companionsNote`). Its
+rows show the proposed card with its own set (`OGS-011` base, `OGSX-011` promo card; phone
+`OGS-011 → OGSX-011`) and a row whose card goes to a companion is tagged "In Proving Grounds
+Promos" (`inCompanion`) under the card. Promo-set reasons (`matching.missing.promoReasons`):
+`ambiguous_base` "A base card of this name in several sets: OGN-120, OGS-019. Link it by hand.";
+`no_base_card` with companions "No card of this name in OGN or OGS.". The confirm names every set
+of the checked cards ("Create 3 promo cards in OGNX and OGSX?", `setsJoin`). Types
+`CardmarketPromoCompanion`, `companions?` on `CardmarketPromoSet` and the plan's `set`; MSW
+`COMPANION_PROMO_SETS`, `COMPANION_ITEMS`, `companionPlan()` (the POST handler answers with the
+items of the `promo` plan and their `proposed.set_id`), tests in `MissingCards.test.tsx`.
+
 **Extra printings (CM-m).** Under the promo list, the Missing cards tab renders
 `ExtraPrintings.tsx` (a `section` "Extra printings" with an `h3`), the screen over `docs/api.md` →
 "Missing printings (CM-m)": the card groups with more Cardmarket products than catalog cards (the
@@ -728,7 +742,9 @@ The Auto-match review (`AutoMatchPanel.tsx`) shows, under an `ambiguous` row who
 and the link "create the missing printing" to `matchingTabUrl('missing', {printings: set_id})`.
 Under a `no_candidates` row with `reason_detail: "other_set_only"` (CM-n S1) it shows
 `admin:matching.review.otherSetOnly` "Only found in another set (OGN-001, SFD-030): create the card
-in PROK or link it by hand." (the `detail.candidates` as `SET-ID`, the mapped set `detail.set_id`);
+in PROK or link it by hand." (the `detail.candidates` as `SET-ID`, then `detail.suggested_set`
+when present (CM-o S4: "create the card in OGSX" for a Proving Grounds promo), else the mapped set
+`detail.set_id`; fixture `OGSX_REVIEW_ITEM`);
 the row keeps its Choose / Create card buttons. `CardmarketReviewItem` is a union on
 `reason_detail`; MSW fixture `OTHER_SET_REVIEW_ITEM`, test `Lists.test.tsx`.
 `matching/format.ts::matchingTabUrl(tab, params)` is the one helper that builds a workbench tab
