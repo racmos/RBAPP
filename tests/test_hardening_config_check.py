@@ -101,7 +101,7 @@ class TestOutput:
         assert result.exit_code == 1
         assert result.output.splitlines() == [
             'OK   RB_ENV',
-            'FAIL SPA_CSP must be report-only or off',
+            'FAIL SPA_CSP must be report-only, enforce or off',
             'Result: 1 FAIL, 0 WARN (RB_ENV=production)']
 
     def test_flask_debug_on_in_production(self, app, clean_env):

@@ -17,6 +17,12 @@ It goes under `login_required` (and under `validate_json` when `when` reads the 
 
 Security headers (F12-a S9, S10, F12-R22): `apply_security_headers` runs after every request
 (`app.after_request`) and never overwrites a header the view already set.
+
+Content Security Policy (F1-g, F12-b S0-S3, F12-R21): `APP_CSP_POLICY` is the one policy text and
+`apply_document_csp` the one place that puts it on a response, per `SPA_CSP`: the app document gets
+it as report-only (`report-only`, the default) or enforcing (`enforce`); the inline error pages get it
+only when enforcing. The enforcing policy contains `frame-ancestors 'self'`, so the F12-a fallback
+below is never added next to it (one `Content-Security-Policy` header per response).
 """
 from datetime import timedelta
 from functools import wraps
@@ -45,6 +51,31 @@ HTML_SECURITY_HEADERS = (
     ('X-Frame-Options', 'SAMEORIGIN'),
     ('Content-Security-Policy', "frame-ancestors 'self'"),
 )
+
+# The policy of the app document and the inline error pages (F1-g text, unchanged; F12-b S0).
+# Nothing external, no 'unsafe-eval'; inline styles (index.html, ALTCHA, style attributes) and the
+# ALTCHA worker (blob:/data:) are allowed. See docs/frontend.md -> "Content Security Policy".
+APP_CSP_POLICY = ("default-src 'self'; script-src 'self'; "
+                  "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                  "font-src 'self'; worker-src 'self' blob: data:; connect-src 'self'; "
+                  "frame-ancestors 'self'; base-uri 'self'")
+CSP_ENFORCE_HEADER = 'Content-Security-Policy'
+CSP_REPORT_ONLY_HEADER = 'Content-Security-Policy-Report-Only'
+
+
+def apply_document_csp(response, *, app_document: bool):
+    """Put the app's policy on an HTML `response` per `SPA_CSP` (F12-b S2, S3).
+
+    `app_document` is True for the app document (index.html), False for an inline error page.
+    `enforce`: `Content-Security-Policy` on both. `report-only` (default):
+    `Content-Security-Policy-Report-Only` on the document only. `off`: nothing. Whatever is not
+    set here gets the F12-a `frame-ancestors 'self'` from `apply_security_headers`."""
+    mode = current_app.config.get('SPA_CSP', 'report-only')
+    if mode == 'enforce':
+        response.headers[CSP_ENFORCE_HEADER] = APP_CSP_POLICY
+    elif mode == 'report-only' and app_document:
+        response.headers[CSP_REPORT_ONLY_HEADER] = APP_CSP_POLICY
+    return response
 
 
 def apply_security_headers(response):

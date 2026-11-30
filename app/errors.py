@@ -101,12 +101,14 @@ def unexpected_failure(exc, message, status=500, *, error='Internal Server Error
 
 def html_error_page(status, title, message):
     """The error page for browsers: status, title, message and a link to the app.
-    Everything is escaped; nothing is loaded from elsewhere."""
+    Everything is escaped; nothing is loaded from elsewhere, so it works under the enforcing
+    policy, which it carries when `SPA_CSP=enforce` (F12-b S3, F12-R21)."""
+    from app.security import apply_document_csp       # app.security imports the services
     body = _ERROR_PAGE.format(status=int(status), title=escape(title), message=escape(message),
                               home=APP_HOME)
     response = make_response(body, status)
     response.content_type = 'text/html; charset=utf-8'
-    return response
+    return apply_document_csp(response, app_document=False)
 
 
 def http_error_response(error):
