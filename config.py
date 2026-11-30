@@ -6,18 +6,22 @@ environment mapping it receives, so it is trivially testable:
 
     resolve_env(environ)          -> 'development' | 'testing' | 'production'
     load_settings(env, environ)   -> dict of Flask config values
-    validate_settings(cfg, env)   -> raises ConfigError (names only, never values)
+    check_settings(cfg, env)      -> findings OK / WARN / FAIL (names only, never values)
+    validate_settings(cfg, env)   -> raises ConfigError on the FAIL findings
     engine_options(db_uri)        -> SQLAlchemy engine options for that URI
+    server_settings(environ)      -> Gunicorn bind and workers (gunicorn.conf.py, F12-a)
+    check_environment(environ)    -> every finding `flask config check` prints (F12-a)
 
 Nothing in this module may hold a credential or a default secret.
 """
 import hashlib
 import logging
 import os
+import re
 import secrets
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, NamedTuple, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -268,38 +272,206 @@ def totp_key_problem(key: Optional[str]) -> Optional[str]:
     return None
 
 
+class Finding(NamedTuple):
+    """One result of a settings check (F12-a S11). `message` names the variable, never its
+    value; for OK it is the name (plus a note)."""
+    level: str          # 'OK' | 'WARN' | 'FAIL'
+    name: str
+    message: str
+
+
+def _ok(name: str, note: str = '') -> Finding:
+    return Finding('OK', name, f'{name} ({note})' if note else name)
+
+
+def _secret_finding(name: str, problem: Optional[str]) -> Finding:
+    return Finding('FAIL', name, f'{name} {problem}') if problem else _ok(name)
+
+
+TOTP_UNSET_WARNING = ('TOTP_ENCRYPTION_KEY is not set: two-factor authentication is '
+                      'unavailable in this process')
+
+
+def check_settings(cfg: Mapping[str, Any], env: str) -> list[Finding]:
+    """Every check of the effective settings (CFG-3, D2, F12-R11), in a fixed order: the
+    start-up FAILs first (their messages are unchanged), then the production hardening.
+
+    Only features that exist today are checked (no VAPID / OAuth: no code). A WARN never stops
+    the app; `flask config check` prints them.
+    """
+    findings: list[Finding] = []
+    production = env == 'production'
+
+    if env != 'development':
+        findings.append(_secret_finding('SECRET_KEY', _secret_key_problem(cfg.get('SECRET_KEY'))))
+    findings.append(Finding('FAIL', 'DATABASE_URL', 'DATABASE_URL is missing')
+                    if not cfg.get('SQLALCHEMY_DATABASE_URI') else _ok('DATABASE_URL'))
+    if production:
+        findings.append(Finding('FAIL', 'FLASK_DEBUG',
+                                'DEBUG must be off in production (unset FLASK_DEBUG)')
+                        if cfg.get('DEBUG') else _ok('FLASK_DEBUG'))
+    # F9-d S2: required in production; optional in development (2FA is then unavailable),
+    # but a key that is set must be valid.
+    totp_problem = totp_key_problem(cfg.get('TOTP_ENCRYPTION_KEY'))
+    if totp_problem and (production or totp_problem != 'is missing'):
+        findings.append(Finding('FAIL', 'TOTP_ENCRYPTION_KEY', f'TOTP_ENCRYPTION_KEY {totp_problem}'))
+    elif totp_problem:
+        findings.append(Finding('WARN', 'TOTP_ENCRYPTION_KEY', TOTP_UNSET_WARNING))
+    else:
+        findings.append(_ok('TOTP_ENCRYPTION_KEY'))
+
+    if production:
+        # F12-a S12: a weak explicit ALTCHA key is a weak secret (F12-R11); unset is derived.
+        altcha = cfg.get('ALTCHA_HMAC_KEY')
+        findings.append(_secret_finding('ALTCHA_HMAC_KEY', _secret_key_problem(altcha))
+                        if altcha else _ok('ALTCHA_HMAC_KEY', 'not set: derived from SECRET_KEY'))
+        for prefix in ('SESSION', 'REMEMBER'):
+            name = f'{prefix}_COOKIE_SECURE'
+            findings.append(_ok(name) if cfg.get(name) else Finding(
+                'WARN', name, f'{name} is off in production: cookies travel over plain HTTP'))
+    if env != 'testing':
+        # The kill switches stay a WARN: a FAIL would stop the app when the rollback needs them.
+        for name, active in (('WTF_CSRF_ENABLED', cfg.get('WTF_CSRF_ENABLED')),
+                             ('RATELIMIT_ENABLED', cfg.get('RATELIMIT_ENABLED')),
+                             ('CAPTCHA_PROVIDER', cfg.get('CAPTCHA_PROVIDER') != 'none')):
+            findings.append(_ok(name) if active else Finding(
+                'WARN', name,
+                f'{name} is switched off: a kill switch for rollback, not a normal setting'))
+    if production:
+        for name in _PROXY_FIX_DEFAULTS:
+            findings.append(_ok(name) if cfg.get(name) == 1 else Finding(
+                'WARN', name, f'{name} is not 1: one proxy hop is expected (F12-R6)'))
+        findings.append(Finding('WARN', 'SPA_CSP', 'SPA_CSP is off in production')
+                        if cfg.get('SPA_CSP') == 'off' else _ok('SPA_CSP'))
+    return findings
+
+
 def validate_settings(cfg: Mapping[str, Any], env: str) -> None:
     """Fail fast on an unsafe configuration (CFG-3, D2).
 
     Called by `create_app` AFTER test overrides are applied. `TESTING=True`
-    skips every check. The error lists the offending variable NAMES only.
+    skips every check. The error lists the offending variable NAMES only. WARN findings are
+    not logged here (F12-a S11: `flask config check` shows them), except the development
+    warning about a missing TOTP key, logged as before.
     """
     if cfg.get('TESTING'):
         return
 
-    problems = []
-    if env != 'development':
-        reason = _secret_key_problem(cfg.get('SECRET_KEY'))
-        if reason:
-            problems.append(f'SECRET_KEY {reason}')
-    if not cfg.get('SQLALCHEMY_DATABASE_URI'):
-        problems.append('DATABASE_URL is missing')
-    if env == 'production' and cfg.get('DEBUG'):
-        problems.append('DEBUG must be off in production (unset FLASK_DEBUG)')
-    # F9-d S2: required in production; optional in development (2FA is then unavailable),
-    # but a key that is set must be valid.
-    totp_problem = totp_key_problem(cfg.get('TOTP_ENCRYPTION_KEY'))
-    if totp_problem and (env == 'production' or totp_problem != 'is missing'):
-        problems.append(f'TOTP_ENCRYPTION_KEY {totp_problem}')
-    elif totp_problem:
-        logger.warning('TOTP_ENCRYPTION_KEY is not set: two-factor authentication is '
-                       'unavailable in this process')
+    findings = check_settings(cfg, env)
+    problems = [f.message for f in findings if f.level == 'FAIL']
+    if any(f.name == 'TOTP_ENCRYPTION_KEY' and f.level == 'WARN' for f in findings):
+        logger.warning(TOTP_UNSET_WARNING)
 
     if problems:
         raise ConfigError(
             f'Invalid configuration for RB_ENV={env}: ' + '; '.join(problems)
             + '. Set them in the process environment (see .env.example).'
         )
+
+
+# ---------------------------------------------------------------------------
+# Gunicorn (gunicorn.conf.py, F12-a S1-S3, D-F12-17)
+# ---------------------------------------------------------------------------
+
+DEFAULT_BIND = '127.0.0.1:8000'
+WORKERS_MAX = 64
+WORKER_MEMORY_BYTES = 150 * 1024 * 1024      # ~150 MB per worker (D-F12-17)
+_BIND_TCP = re.compile(r'^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$')
+
+
+def _bind_setting(environ: Mapping[str, str]) -> str:
+    """RB_BIND: HOST:PORT or unix:/absolute/path; blank = 127.0.0.1:8000 (S2)."""
+    text = (environ.get('RB_BIND') or '').strip()
+    if not text:
+        return DEFAULT_BIND
+    if text.startswith('unix:'):
+        if os.path.isabs(text[len('unix:'):]):
+            return text
+    else:
+        match = _BIND_TCP.match(text)
+        if match and 1 <= int(match.group(1)) <= 65535:
+            return text
+    raise ConfigError('RB_BIND must be HOST:PORT or unix:/absolute/path')
+
+
+def usable_cpus() -> Optional[int]:
+    """CPUs this process may run on, or None when unknown."""
+    try:
+        return len(os.sched_getaffinity(0)) or None
+    except (AttributeError, OSError):
+        return os.cpu_count()
+
+
+def total_memory_bytes() -> Optional[int]:
+    """MemTotal of the host, or None when unknown."""
+    try:
+        with open('/proc/meminfo', encoding='ascii') as meminfo:
+            for line in meminfo:
+                if line.startswith('MemTotal:'):
+                    return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        return os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE')
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def _workers_setting(environ: Mapping[str, str], cpu_count: Optional[int],
+                     mem_total_bytes: Optional[int]) -> int:
+    """RB_WORKERS (1..64), else 2 x CPU + 1 capped by half the RAM at ~150 MB each (S3)."""
+    text = (environ.get('RB_WORKERS') or '').strip()
+    if text:
+        if text.isascii() and text.isdigit() and 1 <= int(text) <= WORKERS_MAX:
+            return int(text)
+        raise ConfigError(f'RB_WORKERS must be an integer from 1 to {WORKERS_MAX}')
+    workers = 2 * (cpu_count or 1) + 1
+    if mem_total_bytes:
+        # Half of the RAM is the app's budget: PostgreSQL, the jobs and the OS need the rest.
+        workers = min(workers, max(1, (mem_total_bytes // 2) // WORKER_MEMORY_BYTES))
+    return min(workers, WORKERS_MAX)
+
+
+_HOST = object()
+
+
+def server_settings(environ: Mapping[str, str], cpu_count: Any = _HOST,
+                    mem_total_bytes: Any = _HOST) -> dict[str, Any]:
+    """Gunicorn `bind` and `workers` from RB_BIND / RB_WORKERS (F12-a S2, S3). Reads no other
+    variable. CPU and RAM default to this host's; None means unknown."""
+    if cpu_count is _HOST:
+        cpu_count = usable_cpus()
+    if mem_total_bytes is _HOST:
+        mem_total_bytes = total_memory_bytes()
+    return {'bind': _bind_setting(environ),
+            'workers': _workers_setting(environ, cpu_count, mem_total_bytes)}
+
+
+def check_environment(environ: Mapping[str, str], *,
+                      debug: bool = False) -> tuple[str, list[Finding]]:
+    """Every finding of `flask config check` (F12-a S13) for `environ`: `(env label, findings)`.
+    Never raises ConfigError: a setting that cannot be parsed is a FAIL and stops the checks."""
+    try:
+        env = resolve_env(environ)
+    except ConfigError:
+        return '?', [Finding('FAIL', 'RB_ENV', 'RB_ENV is not valid; allowed values: '
+                             + ', '.join(ENVIRONMENTS))]
+    findings = [_ok('RB_ENV') if (environ.get('RB_ENV') or '').strip()
+                else Finding('WARN', 'RB_ENV', 'RB_ENV is not set: production assumed')]
+    try:
+        cfg = load_settings(env, environ)
+    except ConfigError as err:                      # its messages name the variable only
+        return env, findings + [Finding('FAIL', str(err).split(' ', 1)[0], str(err))]
+    cfg['DEBUG'] = debug
+    findings += check_settings(cfg, env)
+    for name, read in (('RB_BIND', _bind_setting),
+                       ('RB_WORKERS', lambda e: _workers_setting(e, 1, None))):
+        try:
+            read(environ)
+            findings.append(_ok(name))
+        except ConfigError as err:
+            findings.append(Finding('FAIL', name, str(err)))
+    return env, findings
 
 
 def engine_options(db_uri: Optional[str]) -> dict[str, Any]:

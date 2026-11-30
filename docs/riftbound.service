@@ -9,12 +9,17 @@ WorkingDirectory=/var/www/riftbound
 Environment="PATH=/var/www/riftbound/venv/bin"
 # Secrets and settings live OUTSIDE the repo and this file (CFG-1, CFG-6).
 # Create /etc/riftbound/riftbound.env (mode 640, owner root:www-data) with at
-# least RB_ENV=production, SECRET_KEY and DATABASE_URL; see .env.example.
-# The old DB password and SECRET_KEY are in the git history: rotate both.
+# least RB_ENV=production, SECRET_KEY, DATABASE_URL and TOTP_ENCRYPTION_KEY;
+# see .env.example. The old DB password and SECRET_KEY are in the git history:
+# rotate both. Before every restart run `flask config check` with this
+# environment (docs/knowledge/ops-runbook.md): a FAIL there stops the app here.
 EnvironmentFile=/etc/riftbound/riftbound.env
-# Gunicorn binds 0.0.0.0:8000 (a LAN-reachable port). Firewall port 8000 so only
-# the Nginx host can connect, or bind 127.0.0.1 when Nginx runs on this machine.
-ExecStart=/var/www/riftbound/venv/bin/gunicorn --workers 3 --bind 0.0.0.0:8000 run:app
+# Server settings live in gunicorn.conf.py (F12-a): workers, timeouts, logs.
+# Bind: RB_BIND in the environment file, default 127.0.0.1:8000 (Nginx on this
+# machine). With Nginx on another host set RB_BIND=0.0.0.0:8000 and firewall
+# port 8000 so only the Nginx host can connect. Workers: RB_WORKERS, default
+# 2 x CPU + 1 capped by RAM.
+ExecStart=/var/www/riftbound/venv/bin/gunicorn -c gunicorn.conf.py
 
 [Install]
 WantedBy=multi-user.target

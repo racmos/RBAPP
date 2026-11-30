@@ -32,8 +32,11 @@ There is no production yet (phase F12). Everything here is the development serve
 4. `migrations/` changed → **backup first** (command in `ops.local.md`; dumps go to a private folder,
    mode 600), then `venv/bin/flask db upgrade` and `venv/bin/flask db check` (must report no drift).
 5. `frontend/` changed → `cd frontend && npm ci && npm run build && npm run check:dist`.
-6. Restart the service (command in `ops.local.md`). Python changes need it; a frontend-only change does
-   not, but a restart is harmless.
+6. **Before every restart**: `flask config check` with the service's environment ("Configuration check
+   (F12-a)" below). Any `FAIL` line means the app would not start: fix the environment file first and run
+   it again; `WARN` lines do not stop the app (read them, report them to the owner). Then restart the
+   service (command in `ops.local.md`). Python changes need it; a frontend-only change does not, but a
+   restart is harmless.
 7. Verify:
    - `curl -s -o /dev/null -w '%{http_code}\n' <URL>/riftbound/api/v1/health` → 200
    - `<URL>/riftbound/app/` → 200 `text/html`, `Cache-Control: no-cache`
@@ -53,9 +56,92 @@ There is no production yet (phase F12). Everything here is the development serve
   (`VITE_PWA_SELF_DESTROY=true npm run build && node scripts/check-dist.mjs --self-destroy dist`), deploy
   it, wait for clients, then deploy the fixed build. Details: `docs/frontend.md` → "Rolling back the PWA".
 
+## Configuration check (F12-a)
+
+`flask config check` runs the start-up checks of the app against an environment without starting a server
+or connecting to the database, and prints one line per finding with the variable **name** only (never a
+value): `OK   <NAME>`, `WARN <message>`, `FAIL <message>`, then `Result: <n> FAIL, <m> WARN (RB_ENV=<env>)`.
+Exit 1 when there is any `FAIL` (exactly what would stop the app at the restart), else 0. It works even when
+the app itself would refuse to start.
+
+Run it with the **same environment as the service**. When the unit has an `EnvironmentFile=` (paths in
+`ops.local.md`):
+
+```bash
+sudo systemd-run --quiet --pipe --wait --collect \
+  -p User=<service user> -p WorkingDirectory=<deployed checkout> \
+  -p EnvironmentFile=<service environment file> -E FLASK_SKIP_DOTENV=1 \
+  <deployed checkout>/venv/bin/flask --app wsgi config check
+```
+
+(`FLASK_SKIP_DOTENV=1` stops the `flask` command from reading a `.env` in the checkout, which the service
+never reads, so the check sees what Gunicorn sees.) When the service reads its settings from the
+checkout's `.env` instead: `cd <deployed checkout> && venv/bin/flask config check`.
+
+What it checks (F12-a S12-S13): FAIL = `RB_ENV` not valid, a setting that cannot be parsed, `SECRET_KEY`
+missing/placeholder/short, `DATABASE_URL` missing, `FLASK_DEBUG` on in production, `TOTP_ENCRYPTION_KEY`
+invalid (or missing in production), `ALTCHA_HMAC_KEY` set but a placeholder or shorter than 32 characters
+(production; unset is fine), `RB_BIND` / `RB_WORKERS` invalid. WARN = `RB_ENV` not set (production
+assumed), `SESSION_COOKIE_SECURE` / `REMEMBER_COOKIE_SECURE` off in production, a kill switch off
+(`WTF_CSRF_ENABLED`, `RATELIMIT_ENABLED`, `CAPTCHA_PROVIDER=none`), a `PROXY_FIX_X_*` other than 1 in
+production, `SPA_CSP=off` in production. A typical production environment of the dev server today
+(`RB_ENV` unset) prints only `WARN RB_ENV is not set: production assumed` and exits 0.
+
+## Gunicorn configuration file (F12-a)
+
+`gunicorn.conf.py` (repo root) holds the server settings: `wsgi:application`, `timeout 60`,
+`graceful_timeout 30`, `max_requests 1000` + jitter 100, `preload_app` off, Gunicorn access log off (the
+app writes one access line per request to stdout, `request_id=... method=... path=... status=...
+duration_ms=...`, never a query string), error log to stderr. Two variables of the service environment:
+`RB_BIND` (default `127.0.0.1:8000`) and `RB_WORKERS` (default 2 x CPU + 1 capped by half the RAM at
+150 MB per worker: 5 on a 2-CPU host with 8 GB). Template: `docs/riftbound.service`.
+
+Switching the live unit (owner, once, after the F12-a deploy; nothing here is applied by an agent):
+
+1. Deploy F12-a as usual (pull, `flask config check`, restart): the old `ExecStart` still works.
+2. Add to the service environment file (`sudoedit <service environment file>`):
+   - `RB_BIND=0.0.0.0:8000` — Nginx runs on another host, so keep today's bind (port 8000 stays
+     firewalled to the Nginx host). Without it Gunicorn would listen on `127.0.0.1` only and the proxy
+     would get 502.
+   - optional `RB_WORKERS=3` to keep today's worker count (otherwise 5 on this host).
+3. `flask config check` with that environment (command above): no `FAIL`, and `OK   RB_BIND`,
+   `OK   RB_WORKERS`.
+4. Check that Gunicorn reads the file and loads the app with that environment:
+   ```bash
+   sudo systemd-run --quiet --pipe --wait --collect \
+     -p User=<service user> -p WorkingDirectory=<deployed checkout> \
+     -p EnvironmentFile=<service environment file> \
+     <deployed checkout>/venv/bin/gunicorn -c gunicorn.conf.py --print-config \
+     | grep -E '^(bind|workers|timeout|graceful_timeout|preload_app|accesslog|errorlog|wsgi_app) '
+   ```
+   Expect (names padded with spaces) `bind = ['0.0.0.0:8000']`, `workers = 3` (or 5), `timeout = 60`,
+   `graceful_timeout = 30`, `preload_app = False`, `accesslog = None`, `errorlog = -`,
+   `wsgi_app = wsgi:application`, and exit 0 (`--print-config` also loads the app: a configuration
+   error shows here, not at the restart).
+5. `sudo systemctl edit --full <service>`: replace the `ExecStart=` line by
+   `ExecStart=<deployed checkout>/venv/bin/gunicorn -c gunicorn.conf.py` (keep `WorkingDirectory=` on the
+   checkout: the file is found relative to it). Save, then `sudo systemctl daemon-reload` and
+   `sudo systemctl restart <service>`.
+6. Verify: `systemctl status <service>` (one master + the expected workers),
+   `curl -sI <URL>/riftbound/app/` → 200 with `X-Request-ID`, `Referrer-Policy`, `Permissions-Policy`,
+   `Content-Security-Policy: frame-ancestors 'self'`; `curl -s <URL>/riftbound/api/v1/health` → 200;
+   `journalctl -u <service> -n 20 --no-pager` shows `request_id=... method=GET path=... status=200` lines
+   without query strings.
+7. Rollback: `sudo systemctl edit --full <service>`, put the previous `ExecStart=` line back
+   (`.../gunicorn --workers 3 --bind 0.0.0.0:8000 run:app`), `daemon-reload`, restart. `RB_BIND` /
+   `RB_WORKERS` can stay in the environment file (only `gunicorn.conf.py` reads them).
+
+Proxy follow-up (owner, other host; can wait for F12-f): the app now sets `X-Content-Type-Options`,
+`X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy` itself (F12-R22 "set once"), so remove
+the `add_header X-Frame-Options` and `add_header X-Content-Type-Options` lines from the live proxy;
+until then browsers get the same value twice (harmless). Optional: `proxy_set_header X-Request-ID
+$request_id;` so Nginx and app log lines share the id.
+
 ## Service operations
 
-- Status and logs: `systemctl status <service>`, `journalctl -u <service> -n 200 --no-pager`.
+- Status and logs: `systemctl status <service>`, `journalctl -u <service> -n 200 --no-pager`. App log
+  lines (F12-a): `<UTC time> <LEVEL> request_id=<id> ...`; the access line of a request and the app lines
+  written while handling it share the `request_id`, which the client also gets in `X-Request-ID`.
 - Users: `venv/bin/flask users list|promote|demote|block|unblock|unlock|set-password|reset-2fa <username>`
   (`reset-2fa`: see "Two-factor key (F9-d)" and "Two-factor sign-in (F9-e)").
 - Create an account (RESET-a): `venv/bin/flask users create <username> [--email <e-mail>] [--admin]`.

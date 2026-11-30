@@ -28,6 +28,20 @@ Failure:
 - Unexpected failures log the traceback and return a clear message; only a signed-in
   admin sees the exception text, under `detail` (`app/errors.py::unexpected_failure`).
 
+## Response headers (F12-a)
+
+Every response of the app (API, SPA, media, redirects, error pages) carries:
+
+- `X-Request-ID`: the id of this request in the server logs. An incoming `X-Request-ID` matching
+  `^[A-Za-z0-9._:-]{1,64}$` (e.g. Nginx's `$request_id`) is kept; otherwise a new 32-character hex id.
+  Quote it when reporting a problem.
+- `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+
+HTML responses (`text/html`) also carry `X-Frame-Options: SAMEORIGIN` and
+`Content-Security-Policy: frame-ancestors 'self'`. A header the view already set is never
+overwritten (e.g. the avatar's own `nosniff`). JSON responses get no CSP.
+
 ## API v1 reference
 
 Public endpoints under `/riftbound/api/v1/` (auth and preferences live in
