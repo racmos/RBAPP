@@ -1,5 +1,7 @@
 # F12: Production — phase spec
 
+> **Deferred 2026-11-30 (owner):** Google/Discord login (F9-f, F9-g) is NOT part of the production go-live; password + 2FA is the sign-in. Everything that mentions OAuth below applies only when F9-f/g land: the OAuth `limit_req` zone and log masking (R5, R7), `OAUTH_*` and its start-up check (R10, R11), the production OAuth apps (R28, `docs/oauth-setup.md`, not written), the OAuth checks of R32 and F12-j, and D-F12-9. Password recovery stays manual (`flask users set-password`, `flask users reset-2fa`) unless F12 decides otherwise.
+
 Status: planned · Depends on: F11 without the new landing (feature complete, Jinja retired), F1-g (CSP report-only data), the job kinds and timers of F4/F9/F10/F13; M-c (host data out of tracked files) and M-d (card images out of git) · Order (`docs/knowledge/roadmap.md`): last of the medium-priority block, right after F9-f/F9-g (Google/Discord); F15, F5-k, F8 and the new landing (F11-a/F11-b) come after it · Source: roadmap §2 ("Despliegue"), §5 (F12), §8, product.md ("There is no production yet", F12 scope), F0 follow-up 4.31 (state.md), `docs/frontend.md` and `docs/nginx_config` (items deferred to F12)
 
 This is an operations phase. Requirements are grouped by concern; code and documentation work is cut into

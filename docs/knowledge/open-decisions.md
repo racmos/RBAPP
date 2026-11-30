@@ -155,7 +155,7 @@ with F8, after production.
 - **D-F12-3** — in-memory rate limits + Nginx zones. · **D-F12-4** — encrypted daily backups 7/4/6 + off-site copy.
 - **D-F12-5** — external uptime/heartbeat checks, alerts to a Discord webhook. · **D-F12-6** — fresh catalog; carry curated mappings and optionally the owner's data.
 - **D-F12-7** — privacy/terms drafted by the planner, approved by the owner.
-- **D-F12-9** — separate production OAuth apps. · **D-F12-10** — new VAPID keys. · **D-F12-11** — frontend built in CI as a release artifact.
+- **D-F12-9 (**deferred 2026-11-30: OAuth is out of the go-live**)** — separate production OAuth apps. · **D-F12-10** — new VAPID keys. · **D-F12-11** — frontend built in CI as a release artifact.
 - **D-F12-12** — log retention 14 d (Nginx) / 30 d (journald). · **D-F12-13** — separate DB roles for migrations and runtime.
 - **D-F12-14** — no CSP report endpoint. · **D-F12-15** — dev serves as staging. · **D-F12-16** — the owner runs host-level steps.
 - **D-F12-17** — Gunicorn workers 2×CPU+1, capped by RAM.
