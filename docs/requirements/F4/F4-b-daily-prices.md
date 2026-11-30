@@ -47,6 +47,8 @@ S3. Validation record, stored in `rbjob_result["validation"]`:
 S4. Clear cases are linked automatically, nothing else:
     - the loader's existing exact-name rule (exactly one card whose name equals the product name, written by
       the loader with `match_type='auto'`, confidence 1.0) — unchanged;
+      *Note 2026-11-30 (CM-p, `docs/requirements/F10/F10-cm-p-loader-no-name-links.md`): this loader rule was
+      removed; it linked across sets and over the ignore list. Only the matcher clear cases below are linked.*
     - from `auto_match(dry_run=True)`, only pairs from a group with **exactly one** unmapped product and
       **exactly one** free candidate card (no ignored pair, no slot conflict) are written, with
       `match_type='auto'`, confidence 0.7 (the matcher's value). Count in `rbjob_result["auto_match"] =

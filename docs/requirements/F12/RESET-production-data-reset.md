@@ -217,6 +217,8 @@ first-seen date the tab shows.
   link, `match_type='auto'`, confidence 1.0) over the products of the latest date; `daily_prices` then links
   the clear matcher cases (`match_clear_cases`, confidence 0.7) and lists the rest for review, then queues
   `value_snapshot`, `products_refresh`, `price_alerts`.
+  *Note 2026-11-30 (CM-p): the loader's exact-name pass was removed (it linked across sets and over the
+  ignore list); a load now links nothing and only `match_clear_cases` links after it.*
 - Admin → Cardmarket → Matching → Auto-match (`POST /admin/cardmarket/auto-match/preview|apply`) runs only
   the matcher clear cases (`classify_unmapped`) on the **latest kept load**, at most 200 per click
   (`max_groups` 1..200); it does **not** run the exact-name pass. So the first mapping step after the reset

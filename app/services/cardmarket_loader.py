@@ -2,6 +2,9 @@
 Cardmarket data loader service.
 Downloads product catalogs and price guides from Cardmarket S3,
 validates changes via SHA-256, and loads to PostgreSQL tables.
+
+It never links products to cards (CM-p): links are written only by the auto-match
+rules (`daily_prices.match_clear_cases`, the manual Auto-match Apply) and the admin.
 """
 
 import hashlib
@@ -15,7 +18,7 @@ import requests
 from app import db
 from app.models.cardmarket import (
     RbcmProduct, RbcmPrice, RbcmCategory, RbcmExpansion,
-    RbcmLoadHistory, RbcmProductCardMap, RbProducts
+    RbcmLoadHistory, RbProducts
 )
 from app.utils import clock
 
@@ -69,7 +72,6 @@ class CardmarketLoader:
         self.steps = []
         self.errors = []
         self.today = clock.utcnow().strftime('%Y%m%d')
-        self.unmatched_count = 0
 
     def run(self, urls: Optional[dict] = None) -> dict:
         """Main orchestrator. Downloads, validates, loads all 3 files.
@@ -164,15 +166,8 @@ class CardmarketLoader:
                                  f'Loaded {price_count} price records')
             self._update_step('Prices', 'SUCCESS', f'{price_count} price records loaded')
 
-            # Step 6: Auto-map products to internal cards
-            self._add_step('Product Mapping', 'RUNNING', 'Auto-mapping products to cards...')
-            map_counts = self._update_product_card_map()
-            self.unmatched_count = map_counts['unmatched']
-            map_msg = (f"{map_counts['auto_matched']} auto-matched, "
-                       f"{map_counts['unmatched']} unmatched, "
-                       f"{map_counts['already_mapped']} already mapped")
-            self._update_step('Product Mapping', 'SUCCESS', map_msg)
-
+            # No product-to-card linking here (CM-p): the daily_prices job runs
+            # `match_clear_cases` after this load.
             db.session.commit()
 
             return self._result(True)
@@ -334,54 +329,6 @@ class CardmarketLoader:
         db.session.flush()
         return count
 
-    def _update_product_card_map(self) -> dict:
-        """Auto-map Cardmarket products to internal rbcards by name matching.
-
-        Returns dict with counts: auto_matched, unmatched, already_mapped
-        """
-        from app.models.card import RbCard
-
-        counts = {'auto_matched': 0, 'unmatched': 0, 'already_mapped': 0}
-
-        # Get latest products (use today or most recent date)
-        products = RbcmProduct.query.filter_by(rbprd_date=self.today).all()
-        if not products:
-            # Fallback: get most recent date
-            latest = db.session.query(db.func.max(RbcmProduct.rbprd_date)).scalar()
-            if latest:
-                products = RbcmProduct.query.filter_by(rbprd_date=latest).all()
-
-        for product in products:
-            # Check if already mapped
-            existing = RbcmProductCardMap.query.filter_by(
-                rbpcm_id_product=product.rbprd_id_product
-            ).first()
-
-            if existing:
-                counts['already_mapped'] += 1
-                continue
-
-            # Try exact name match (case-insensitive)
-            matches = RbCard.query.filter(
-                db.func.lower(RbCard.rbcar_name) == product.rbprd_name.lower()
-            ).all()
-
-            if len(matches) == 1:
-                # Single match → auto-map
-                db.session.add(RbcmProductCardMap(
-                    rbpcm_id_product=product.rbprd_id_product,
-                    rbpcm_rbset_id=matches[0].rbcar_rbset_id,
-                    rbpcm_rbcar_id=matches[0].rbcar_id,
-                    rbpcm_match_type='auto',
-                    rbpcm_confidence=1.0,
-                ))
-                counts['auto_matched'] += 1
-            else:
-                counts['unmatched'] += 1
-
-        db.session.flush()
-        return counts
-
     def _record_history(self, file_type: str, hash_val: str, rows: int,
                         status: str, message: str):
         """Record load operation in rbcm_load_history."""
@@ -415,5 +362,4 @@ class CardmarketLoader:
             'date': self.today,
             'steps': self.steps,
             'errors': self.errors,
-            'unmatched_count': self.unmatched_count,
         }
