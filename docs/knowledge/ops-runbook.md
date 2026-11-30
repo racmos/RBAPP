@@ -96,14 +96,27 @@ duration_ms=...`, never a query string), error log to stderr. Two variables of t
 `RB_BIND` (default `127.0.0.1:8000`) and `RB_WORKERS` (default 2 x CPU + 1 capped by half the RAM at
 150 MB per worker: 5 on a 2-CPU host with 8 GB). Template: `docs/riftbound.service`.
 
-Switching the live unit (owner, once, after the F12-a deploy; nothing here is applied by an agent):
+**Live host today (2026-11-30, read from the server, nothing changed by F12-a):** the unit is
+`/etc/systemd/system/rbapp.service` plus the drop-in `/etc/systemd/system/rbapp.service.d/gunicorn.conf`
+(dated 2026-10-19), whose `ExecStart` is
+`gunicorn --workers 1 --threads 4 --timeout 300 --bind 0.0.0.0:5000 --access-logfile - --error-logfile - run:app`
+(**port 5000**, not 8000; one worker with four threads; `timeout 300` from the time the Riot scraper and the
+Cardmarket load ran inside the request, both are queued jobs now). The unit has no `EnvironmentFile=`: the
+settings come from the checkout's `.env` with `RB_ENV=development`. The new `gunicorn.conf.py` has no thread
+setting, so **do not switch this unit to it yet**: five synchronous workers instead of one worker with four
+threads changes memory use and dilutes the in-memory rate limiter (D-F12-3), and one synchronous worker would
+serialize requests. The switch belongs to the go-live unit (F12-c/F12-j) after `RB_THREADS` (or an explicit
+decision) and after `RB_ENV=production` with the settings in an `EnvironmentFile=` (in production the app does
+not read `.env`). The steps below describe the target; use port 5000 and the drop-in on this host.
+
+Switching the live unit (owner, at go-live, not before; nothing here is applied by an agent):
 
 1. Deploy F12-a as usual (pull, `flask config check`, restart): the old `ExecStart` still works.
 2. Add to the service environment file (`sudoedit <service environment file>`):
-   - `RB_BIND=0.0.0.0:8000` — Nginx runs on another host, so keep today's bind (port 8000 stays
+   - `RB_BIND=0.0.0.0:5000` — Nginx runs on another host, so keep today's bind (port 5000 stays
      firewalled to the Nginx host). Without it Gunicorn would listen on `127.0.0.1` only and the proxy
      would get 502.
-   - optional `RB_WORKERS=3` to keep today's worker count (otherwise 5 on this host).
+   - `RB_WORKERS=1` to keep today's worker count (otherwise 5 on this host; see the note on threads above).
 3. `flask config check` with that environment (command above): no `FAIL`, and `OK   RB_BIND`,
    `OK   RB_WORKERS`.
 4. Check that Gunicorn reads the file and loads the app with that environment:
@@ -114,7 +127,7 @@ Switching the live unit (owner, once, after the F12-a deploy; nothing here is ap
      <deployed checkout>/venv/bin/gunicorn -c gunicorn.conf.py --print-config \
      | grep -E '^(bind|workers|timeout|graceful_timeout|preload_app|accesslog|errorlog|wsgi_app) '
    ```
-   Expect (names padded with spaces) `bind = ['0.0.0.0:8000']`, `workers = 3` (or 5), `timeout = 60`,
+   Expect (names padded with spaces) `bind = ['0.0.0.0:5000']`, `workers = 3` (or 5), `timeout = 60`,
    `graceful_timeout = 30`, `preload_app = False`, `accesslog = None`, `errorlog = -`,
    `wsgi_app = wsgi:application`, and exit 0 (`--print-config` also loads the app: a configuration
    error shows here, not at the restart).
@@ -128,7 +141,7 @@ Switching the live unit (owner, once, after the F12-a deploy; nothing here is ap
    `journalctl -u <service> -n 20 --no-pager` shows `request_id=... method=GET path=... status=200` lines
    without query strings.
 7. Rollback: `sudo systemctl edit --full <service>`, put the previous `ExecStart=` line back
-   (`.../gunicorn --workers 3 --bind 0.0.0.0:8000 run:app`), `daemon-reload`, restart. `RB_BIND` /
+   (on this host the drop-in line quoted above: `--workers 1 --threads 4 --timeout 300 --bind 0.0.0.0:5000 ...`), `daemon-reload`, restart. `RB_BIND` /
    `RB_WORKERS` can stay in the environment file (only `gunicorn.conf.py` reads them).
 
 Proxy follow-up (owner, other host; can wait for F12-f): the app now sets `X-Content-Type-Options`,
