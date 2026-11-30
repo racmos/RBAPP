@@ -53,7 +53,8 @@ riftbound/
 ├── app/
 │   ├── __init__.py          # App factory, extensions (db, migrate, login, csrf, limiter), blueprints
 │   ├── errors.py            # Error handlers + wants_json() (JSON or HTML negotiation) + html_error_page() (minimal inline page)
-│   ├── security.py          # require_admin (before_request hook of api_admin); reauth_required, REAUTH_WINDOW (10 min re-authentication of the current session, F9-b)
+│   ├── security.py          # require_admin (before_request hook of api_admin); reauth_required, REAUTH_WINDOW (10 min re-authentication of the current session, F9-b); apply_security_headers (after_request: nosniff, Referrer-Policy, Permissions-Policy; HTML also X-Frame-Options SAMEORIGIN + CSP frame-ancestors 'self'; never overwrites a view's header, F12-a)
+│   ├── logging_setup.py     # F12-a: RequestLogMiddleware (outermost WSGI: request id from a sane X-Request-ID or uuid4 hex, X-Request-ID response header, one access line per request on stdout `request_id= method= path= status= duration_ms=`, never the query string, share slugs masked), configure_logging (the `app` / `config` loggers on stderr in the same UTC format with the request id, one line per event, e-mails and API keys scrubbed)
 │   ├── db_schema.py         # Schema name + Alembic options shared by the app and migrations/env.py
 │   ├── api/                 # JSON API
 │   │   ├── error_codes.py   # ErrorCode / DetailCode: machine-readable error `code`s
@@ -79,6 +80,7 @@ riftbound/
 │   ├── schemas/             # Pydantic request models
 │   │   ├── admin.py         # AdminSetCreate/Patch, AdminCardCreate/Patch/Query
 │   ├── cli/                 # Flask CLI groups
+│   │   ├── config.py        # flask config check (F12-a): OK / WARN / FAIL per setting (names only), exit 1 on FAIL; is_config_check(argv) makes create_app return minimal_app() so it runs even when the app could not start
 │   │   ├── bans.py          # flask bans list|add|remove (card bans per game mode; `add --since` a future date = upcoming ban, marked "not yet in effect" by add and list)
 │   │   ├── images.py        # flask images import-legacy (copy the old card images into CARD_IMAGES_DIR), prune-orphans [--dry-run] (list or delete the card / product image files no row names; never scheduled, F13-h)
 │   │   ├── jobs.py          # flask jobs enqueue|run-pending|list
@@ -244,7 +246,8 @@ riftbound/
 ├── openspec/                # Spec-driven development artifacts (SDD)
 ├── .github/
 │   └── workflows/           # ci.yml, security.yml, release.yml
-├── config.py                # Settings from environment variables
+├── config.py                # Settings from environment variables; check_settings / validate_settings (start-up checks), server_settings (RB_BIND / RB_WORKERS), check_environment (flask config check)
+├── gunicorn.conf.py         # Gunicorn settings (F12-a): wsgi:application, bind RB_BIND, workers RB_WORKERS or 2 x CPU + 1 capped by RAM, timeout 60, graceful 30, max_requests 1000 + jitter, no preload, access log off (the app logs), error log stderr
 ├── run.py                   # Local entry point (python run.py)
 ├── wsgi.py                  # WSGI entry point
 ├── pytest.ini
@@ -266,6 +269,8 @@ Settings come only from environment variables (`config.py`). A git-ignored `.env
 | `TOTP_ENCRYPTION_KEY` | Fernet key (URL-safe base64 of 32 bytes) that encrypts the TOTP secrets (F9-d). Required in production (missing or invalid stops the app with `ConfigError` naming the variable only); in development optional (unset = two-factor authentication unavailable, the 2FA routes answer 503), an invalid one stops the app; the tests set one per session. Generate and back up as `docs/knowledge/ops-runbook.md` → "Two-factor key (F9-d)" says; losing it means every user's 2FA must be reset |
 | `PRODUCT_IMAGES_DIR` | Absolute path of the product images directory; unset = `<project>/data/product-images` (git-ignored); a relative path stops the app with `ConfigError`. Served at `/riftbound/media/products/<file>` (F14-d) |
 | `CARD_IMAGES_DIR` | Absolute path of the card images data directory (`ogn/`, `ogs/`, ...); unset = `<project>/data/card-images` (git-ignored); a relative path stops the app with `ConfigError`. Card images live in `CARD_IMAGES_DIR`, never in git (M-d) |
+| `RB_BIND` | Gunicorn bind, read only by `gunicorn.conf.py` (F12-a): `HOST:PORT` or `unix:/absolute/path`; unset = `127.0.0.1:8000`. The dev host's Nginx is on another machine: it needs `0.0.0.0:8000` (firewalled to the proxy) |
+| `RB_WORKERS` | Gunicorn workers, read only by `gunicorn.conf.py` (F12-a): 1..64; unset = 2 x CPU + 1 capped by half the RAM at 150 MB per worker (D-F12-17) |
 
 The rest (cookies, kill switches, lockout, captcha, proxy hops) is documented in `.env.example`. Never commit real values and never write a credential, IP address or hostname into code or docs.
 
@@ -296,7 +301,7 @@ The rest (cookies, kill switches, lockout, captcha, proxy hops) is documented in
 `app/routes/redirects.py`, public, GET/HEAD only (POST is a 405), never touches the session. 302 (not 301: the landing returns at `/` in F8): `/`, `/riftbound`, `/riftbound/` and `/riftbound/set` → `/riftbound/app/`; `/riftbound/login` → `/riftbound/app/login` (keeps `next` when it is a safe `/riftbound/` path, same checks as `auth/safeNext.ts`); `/riftbound/register` → `/riftbound/app/register`; `/riftbound/card` → `/riftbound/app/cards`; `/riftbound/collection` → `/riftbound/app/collection`; `/riftbound/deck` and `/riftbound/deck/view/<any>` → `/riftbound/app/decks`; `/riftbound/profile` → `/riftbound/app/account/profile`; `/riftbound/price` → `/riftbound/app/admin/cardmarket`. Registered before `spa_bp`.
 
 ### SPA hosting (`spa_bp`)
-`app/routes/spa.py` serves the frontend build (`FRONTEND_DIST`, default `frontend/dist`, read per request) at `/riftbound/app/`. Public, never touches the session, so no `Set-Cookie`. `assets/*` are immutable; everything else is `no-cache`. A path without a file extension gets `index.html`; a missing file with an extension is a real 404; no build is a 503 (JSON for JSON clients, a minimal inline page otherwise). The `index.html` responses carry `Content-Security-Policy-Report-Only` (`SPA_CSP=report-only`, the default, or `off`; any other value stops the app with `ConfigError`); no other response gets a CSP. It is registered after `legacy_redirects`; Tests get a temporary dist from the `spa_dist` / `spa_app` fixtures, no Node needed. See `docs/frontend.md`.
+`app/routes/spa.py` serves the frontend build (`FRONTEND_DIST`, default `frontend/dist`, read per request) at `/riftbound/app/`. Public, never touches the session, so no `Set-Cookie`. `assets/*` are immutable; everything else is `no-cache`. A path without a file extension gets `index.html`; a missing file with an extension is a real 404; no build is a 503 (JSON for JSON clients, a minimal inline page otherwise). The `index.html` responses carry `Content-Security-Policy-Report-Only` (`SPA_CSP=report-only`, the default, or `off`; any other value stops the app with `ConfigError`). Every HTML response (this shell, the inline error page, redirects) also gets an enforcing `Content-Security-Policy: frame-ancestors 'self'` from `apply_security_headers` (F12-a, F12-R22) unless the view set its own enforcing policy; JSON and assets get no CSP. It is registered after `legacy_redirects`; Tests get a temporary dist from the `spa_dist` / `spa_app` fixtures, no Node needed. See `docs/frontend.md`.
 
 ### Card images (`media_bp`)
 Card images live in `CARD_IMAGES_DIR`, never in git (`/data/` is git-ignored; `app/static/images/cards/` keeps only `.gitkeep`). `app/services/card_images.py` is the only module that knows the directory: `images_root()`, `card_image_path(image, set_id=None)` (every write: admin upload, Riot scraper) and `card_image_url(image, set_id=None)`, which `RbCard.image_src` returns: `/riftbound/media/cards/<folder>/<image>`. `app/routes/media.py` serves it (endpoint `media.card_image`, public): the folder must be letters and digits and the file a plain name, otherwise 404, as are missing files, folders and symlinks resolving outside the root; `Cache-Control: public, max-age=604800`; it never touches the session (no `Set-Cookie`; its 404 is a minimal answer of its own). The app has no static route: `/riftbound/static/...` is a 404. `flask images import-legacy [--source PATH]` copies `<folder>/<file>` images (default source `app/static/images/cards`) into `CARD_IMAGES_DIR`, never overwriting (`docs/knowledge/ops-runbook.md` → "Card images"). Tests use the `card_images_dir` fixture (a temporary `CARD_IMAGES_DIR`) and never touch the real images.
@@ -436,6 +441,7 @@ TEST_POSTGRES_URL=postgresql+psycopg://user:password@localhost:5432/riftbound_te
 - Passwords are hashed with Werkzeug's `generate_password_hash`; minimum 8 characters.
 - All routes except the old-URL redirects, the SPA shell, the media files and the public API endpoints require login.
 - Secrets only through environment variables.
+- Logs (F12-a, `app/logging_setup.py`): never a password, cookie, CSRF token, `Authorization` value, API key, TOTP or recovery code, e-mail address or query string (`tests/test_hardening_logging.py::TestNothingSecretIsLogged`); a new log call must not add one. Start-up checks live in `config.py::check_settings` (FAIL stops the app, WARN only in `flask config check`); messages name the variable, never its value.
 - File uploads and image paths go through `app/services/card_images.py`: `card_image_path(image, set_id)` (rooted at `CARD_IMAGES_DIR`), never the static folder or the working directory. Card and product image uploads go through `app/services/image_upload.py` only (F13-h): the type comes from the magic bytes and Pillow, size, pixel count and short side are checked before anything is written, the output is re-encoded from bare pixels (WebP, no metadata), a file is never overwritten, and a file is deleted only when it is a regular file inside its root that no row names. Avatars go through `app/services/avatars.py` only (F9-c): the upload is untrusted, so its format comes from Pillow (never the file name or content type), the size, pixel count (decompression-bomb guard) and minimum side are checked before anything is written, the output is re-encoded from bare pixels (no EXIF/GPS, XMP or ICC), and file paths are built only from the stored stem `<user id>-<version>` and a known size under `AVATAR_DIR` (`avatar_path`), never from client text. Avatars are served to signed-in users only, with a private cache.
 - Two-factor secrets (F9-d) go through `app/services/mfa.py` only: stored only as Fernet ciphertext (`TOTP_ENCRYPTION_KEY`, never in git or logs), the clear secret appears once in the setup answer (`Cache-Control: no-store`) and is never logged; recovery codes are shown once and stored only as sha256; codes are compared in constant time and a TOTP step is never accepted twice; setup, enable, disable and new recovery codes need a recent re-authentication, and enable, disable and new codes end every other session of the user. At sign-in (F9-e) no path skips the second factor: `sessions.sign_in` refuses a 2FA user without it, the pending step holds no identity, and wrong codes count towards the account lock.
 - Personal API keys (F9-h) go through `app/services/api_keys.py` only: 160 random bits, shown once (`Cache-Control: no-store`), stored only as sha256 plus a 14-character prefix, never logged; found by their hash (no character-by-character compare); read only (GET/HEAD), refused on account, session, 2FA, key, avatar and admin routes; creating one needs a recent re-authentication.
@@ -466,9 +472,10 @@ python run.py                    # http://127.0.0.1:5000/riftbound (loopback, de
 
 Production (systemd unit in `docs/riftbound.service`, Nginx template in `docs/nginx_config`):
 ```bash
-gunicorn --workers 3 --bind 0.0.0.0:8000 run:app
+flask config check                 # before every restart: exit 1 = the app would not start (F12-a)
+gunicorn -c gunicorn.conf.py       # settings in gunicorn.conf.py; bind RB_BIND, workers RB_WORKERS
 ```
-Firewall port 8000 so only the Nginx host reaches it. ProxyFix trusts exactly one proxy hop (`PROXY_FIX_X_*=1`); the proxy must send `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`, and must not strip `Referer` (the CSRF check needs it over HTTPS).
+With `RB_BIND=0.0.0.0:8000` (Nginx on another host) firewall port 8000 so only the Nginx host reaches it. Logs (F12-a): one access line per request on stdout and the app's lines on stderr, both `<UTC time> <LEVEL> request_id=<id> ...`; every response carries `X-Request-ID`. ProxyFix trusts exactly one proxy hop (`PROXY_FIX_X_*=1`); the proxy must send `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`, and must not strip `Referer` (the CSRF check needs it over HTTPS).
 
 Background jobs (table `rbjobs`): `riftbound-jobs.timer` starts `flask jobs run-pending` every minute under `flock -n`; kinds: `heartbeat` (diagnostic), `daily_prices` (daily Cardmarket load at 06:30 Europe/Madrid, retried at 08:00 with `--unless-succeeded-today` when it did not succeed), `value_snapshot` (daily collection value per user in `rbvaluesnaps`) and `products_refresh` (product catalog in `rbproducts`; both queued by `daily_prices` as its last steps on success) and `price_alerts` (daily wishlist price alerts, F4-g-2: allowed by migration `0027_jobs_price_alerts`, no timer: queued by `daily_prices` after `products_refresh`; `flask jobs enqueue price_alerts` by hand) and `riot_sync` (gallery sync: `riftbound-riot-sync-am.timer` at 08:00 and `-pm.timer` at 14:00 Europe/Madrid queue `trigger=schedule` + `slot`; exit 1 when a sync is active is the normal skip via `SuccessExitStatus=1`) and `sessions_purge` (deletes ended server-side sessions, F9-a: `riftbound-sessions-purge.timer` at 04:15 Europe/Madrid queues it with `--unless-succeeded-today`) (templates in `docs/systemd/`, install and rollback in `docs/knowledge/ops-runbook.md` → "Scheduled jobs").
 ```bash
@@ -480,6 +487,7 @@ flask sessions purge [--dry-run]                   # delete (or count) the ended
 flask users reset-2fa <username>                   # remove a user's two-factor authentication and end all their sessions (F9-d)
 flask images prune-orphans [--dry-run]             # list (or delete) the card / product image files no row names (F13-h; by hand only)
 flask users create <username> [--email E] [--admin] # new account (RESET-a); password from RB_NEW_PASSWORD or a hidden prompt (twice)
+flask config check                                 # F12-a: OK / WARN / FAIL per setting, names only; exit 1 on FAIL; no server, no database
 flask reset production-data --keep-user U... --database D --env E [--backup F] [--allow-test-db] [--execute --confirm "RESET D"]  # RESET-b: dry run by default; DESTRUCTIVE with --execute (runbook first)
 ```
 
