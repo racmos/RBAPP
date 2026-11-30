@@ -37,6 +37,7 @@ card catalog, personal collection, decks, Cardmarket prices, sales, events and s
 
 ## Users, accounts and security
 
+- **Owner decision 2026-11-30: Google/Discord login (F9-f, F9-g) is deferred; the production sign-in is password + 2FA.** (Older text below that says "just before production" is superseded.)
 - No mail server: no password recovery by email. The admin resets passwords; Discord/Google OAuth login
   stays in F9 and is done just before production (F9-f); the owner creates the OAuth apps following a
   step-by-step guide.

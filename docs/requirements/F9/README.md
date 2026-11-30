@@ -1,6 +1,6 @@
 # F9: Account — phase spec
 
-Status: planned (spec updated 2026-11-12) · Depends on: F1 (shell, auth screens, prefs, API client), F11-f (legacy schema gone, migration 0028) · Order (`docs/knowledge/roadmap.md`): before the production data reset and F12; **F9-f/F9-g (Google/Discord) are done last, just before F12** · Source: roadmap §5 (F9), `docs/knowledge/product.md`, design-handoff §3.11/§3.12.
+Status: planned (spec updated 2026-11-12) · **F9-f and F9-g (OAuth) DEFERRED 2026-11-30 by the owner**: password + 2FA is the sign-in for the production go-live; revisit after production (the design in F9-f/F9-g stays valid) · Depends on: F1 (shell, auth screens, prefs, API client), F11-f (legacy schema gone, migration 0028) · Order (`docs/knowledge/roadmap.md`): before the production data reset and F12; **F9-f/F9-g (Google/Discord) are done last, just before F12** · Source: roadmap §5 (F9), `docs/knowledge/product.md`, design-handoff §3.11/§3.12.
 
 ## Goal
 
