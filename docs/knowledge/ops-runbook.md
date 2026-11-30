@@ -653,6 +653,15 @@ promos of Origins and of Proving Grounds, so its products may also link to OGSX
 only in OGS the review says "create the card in OGSX" (CM-o: `detail.suggested_set`), and the
 OGNX Missing cards plan creates that OGSX card (below, "Companion promo sets (CM-o)").
 
+**The loader itself no longer links by name (CM-p, 2026-11-30).** Until CM-p every Cardmarket load
+(`CardmarketLoader.run`, "Load now" and the daily `daily_prices` job) also linked each unlinked
+product whose name equalled exactly one card name of the whole catalog (`match_type='auto'`,
+confidence 1.0, foil empty, no audit row), ignoring the ignore list, the mapped set and this rule:
+that is how the 49 PROK products and one OGNX product came back on 2026-11-30 after being unlinked
+and ignored. Now a load only loads; links come only from the job's Auto-match step
+(`match_clear_cases`, confidence 0.7, CM-n rules), Auto-match → Apply and the admin. A guard test
+(`tests/test_cm_loader_no_links.py`) fails when new code creates links elsewhere.
+
 Links already stored are not touched: the wrong cross-set links of the incidents stay in Linked →
 Conflicts until unlinked once by hand; the next daily run no longer re-creates them. Read-only
 check after the deploy: Auto-match → Preview has no clear link whose card set differs from the
