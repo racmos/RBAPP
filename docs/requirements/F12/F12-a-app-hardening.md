@@ -69,7 +69,7 @@ S1. `gunicorn.conf.py` at the repo root sets: `wsgi_app = 'wsgi:application'`, `
 S2. `bind` = `RB_BIND` stripped, else `127.0.0.1:8000`. Accepted: `HOST:PORT` (port 1-65535; host a name,
 IPv4 or `[IPv6]`) or `unix:/absolute/path`. Anything else raises `ConfigError('RB_BIND must be HOST:PORT
 or unix:/absolute/path')` (the value is never in the message).
-  - The live dev host has Nginx on another machine: it needs `RB_BIND=0.0.0.0:8000` (today's bind) in the
+  - The live dev host has Nginx on another machine: it needs `RB_BIND=0.0.0.0:5000` (today's bind; corrected 2026-11-30: the live drop-in binds port 5000, not 8000) in the
     service environment file before the switch (runbook).
 
 S3. `workers` = `RB_WORKERS` (integer 1-64; else `ConfigError('RB_WORKERS must be an integer from 1 to
@@ -217,7 +217,7 @@ none
 - Deploy: `git pull`, run `flask config check` with the service environment (runbook), no FAIL, restart.
   No migration, no frontend build, no new pin.
 - Switching the live unit to `gunicorn -c gunicorn.conf.py` is a separate owner step (runbook →
-  "Gunicorn configuration file (F12-a)"): add `RB_BIND=0.0.0.0:8000` (and `RB_WORKERS=3` to keep today's
+  "Gunicorn configuration file (F12-a)"): add `RB_BIND=0.0.0.0:5000` (and `RB_WORKERS=1` to keep today's
   count) first.
 - Live checks: `curl -sI <URL>/riftbound/app/` shows `X-Request-ID`, `Referrer-Policy`,
   `Permissions-Policy`, `Content-Security-Policy: frame-ancestors 'self'`; `journalctl -u <service>` shows
