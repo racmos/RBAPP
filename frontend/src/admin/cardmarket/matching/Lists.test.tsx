@@ -7,6 +7,7 @@ import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
 import { clearToasts } from '@/components/ui/toastStore';
 import {
+  OGSX_REVIEW_ITEM,
   OTHER_SET_REVIEW_ITEM,
   PREVIEW,
   PRINTINGS_REVIEW_ITEM,
@@ -320,6 +321,18 @@ describe('Auto-match tab (CM-b)', () => {
     ).toBeVisible();
     // an item without the detail keeps its row as before
     expect(within(ahri!).queryByText(/Only found in another set/)).toBeNull();
+  });
+
+  it('a product only found in the base of a companion set names that set (CM-o)', async () => {
+    matchingApi({ review: reviewList([OGSX_REVIEW_ITEM]) });
+    await openTab('auto');
+    const review = await screen.findByRole('list', { name: 'Products to review' }, LONG);
+    const [flash] = within(review).getAllByRole('listitem');
+    expect(
+      within(flash!).getByText(
+        'Only found in another set (OGS-011): create the card in OGSX or link it by hand.',
+      ),
+    ).toBeVisible();
   });
 
   it('one card here is said in the singular (CM-m)', async () => {

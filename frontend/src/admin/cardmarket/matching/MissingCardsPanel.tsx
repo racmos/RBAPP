@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/errors';
 import {
   createCardmarketPromoCards,
+  type CardmarketPromoCompanion,
   type CardmarketPromoItem,
   type CardmarketPromoPlan,
   type CardmarketPromoSet,
@@ -55,12 +56,15 @@ function useErrorText() {
  * under its row. Choose a set (it goes to the URL), check the cards to create (the ones the
  * server can create start checked) and create them; Auto-match links them later. Under the
  * promo list, the extra printings (CM-m): the signed cards Cardmarket lists and the catalog lacks.
+ * Companion sets (CM-o): the Origins Promos expansion (OGNX) also holds the Proving Grounds
+ * promos, so the OGNX plan proposes OGSX cards too (`OGS-011 → OGSX-011`), tagged with their set.
  */
 export function MissingCardsPanel({ params, setParam, offline }: PanelProps) {
   const { t } = useTranslation('admin');
   const { t: common } = useTranslation('common');
   const sets = usePromoSets();
   const setId = params.get('set') ?? '';
+  const companions = sets.data?.sets.find((one) => one.id === setId)?.companions ?? [];
 
   let chooser;
   if (sets.isPending) {
@@ -89,6 +93,15 @@ export function MissingCardsPanel({ params, setParam, offline }: PanelProps) {
       <p className={styles.help}>{t('matching.missing.help')}</p>
       <p className={styles.help}>{t('matching.missing.foilNote')}</p>
       {chooser}
+      {companions.length > 0 && (
+        <p className={styles.muted}>
+          {t('matching.missing.companionsNote', {
+            set: setId,
+            bases: companions.map((one) => one.base).join(', '),
+            companions: companions.map((one) => one.id).join(', '),
+          })}
+        </p>
+      )}
       {setId === '' ? (
         sets.data &&
         sets.data.sets.length > 0 && (
@@ -123,17 +136,27 @@ function SetSelect({
         >
           <option value="">{t('matching.missing.choose')}</option>
           {value !== '' && !known && <option value={value}>{value}</option>}
-          {sets.map((one) => (
-            <option key={one.id} value={one.id}>
-              {one.cards_to_create === 0
+          {sets.map((one) => {
+            const option =
+              one.cards_to_create === 0
                 ? t('matching.missing.setOptionNone', { name: one.name, id: one.id })
                 : t('matching.missing.setOption', {
                     name: one.name,
                     id: one.id,
                     count: one.cards_to_create,
-                  })}
-            </option>
-          ))}
+                  });
+            const companions = one.companions ?? [];
+            return (
+              <option key={one.id} value={one.id}>
+                {companions.length === 0
+                  ? option
+                  : t('matching.missing.setOptionCompanions', {
+                      option,
+                      companions: companions.map((extra) => extra.id).join(', '),
+                    })}
+              </option>
+            );
+          })}
         </Select>
       )}
     </Field>
@@ -215,6 +238,15 @@ function PromoPlan({ setId, offline }: { setId: string; offline: boolean }) {
       : '',
   ].filter(Boolean);
   const list = { plan, unchecked, toggle, busy: create.isPending };
+  // CM-o: the confirm names every set the checked cards go to (OGNX and OGSX)
+  const targets = [...new Set(chosen.map((item) => item.proposed?.set_id ?? plan.set.id))];
+  const targetLabel =
+    targets.length <= 1
+      ? plan.set.id
+      : t('matching.missing.setsJoin', {
+          first: targets.slice(0, -1).join(', '),
+          second: targets.at(-1),
+        });
 
   return (
     <>
@@ -235,7 +267,7 @@ function PromoPlan({ setId, offline }: { setId: string; offline: boolean }) {
       {wide ? <PlanTable {...list} /> : <PlanCards {...list} />}
       <ConfirmDialog
         open={confirming}
-        title={t('matching.missing.confirmTitle', { count, set: plan.set.id })}
+        title={t('matching.missing.confirmTitle', { count, set: targetLabel })}
         message={t(
           plan.set.base === null
             ? 'matching.missing.confirmBodyPlated'
@@ -262,9 +294,10 @@ type ListProps = {
 
 /**
  * The texts of one item, shared by the table and the cards; `baseSet` names the base set
- * (null for PLAT, CM-k: its reasons say "origin" and "any set" instead of the base set).
+ * (null for PLAT, CM-k: its reasons say "origin" and "any set" instead of the base set) and
+ * `companions` the companion sets of the promo set (CM-o).
  */
-function useItemText(baseSet: string | null) {
+function useItemText(baseSet: string | null, companions: CardmarketPromoCompanion[] = []) {
   const { t } = useTranslation('admin');
   const slot = useSlotLabel();
   const money = (value: number | null) => (value === null ? '—' : formatMoney(value));
@@ -288,6 +321,11 @@ function useItemText(baseSet: string | null) {
           : t('matching.missing.baseLine', { name: item.base.name, rarity: item.base.rarity }),
     proposed: (item: CardmarketPromoItem) =>
       item.proposed === null ? null : cardRef(item.proposed.set_id, item.proposed.card_id),
+    /** CM-o: the tag of a card that goes to a companion set, or null. */
+    companion: (item: CardmarketPromoItem) => {
+      const extra = companions.find((one) => one.id === item.proposed?.set_id);
+      return extra === undefined ? null : t('matching.missing.inCompanion', { name: extra.name });
+    },
     status: (item: CardmarketPromoItem) => t(`matching.missing.status.${item.status}`),
     /** CM-k2: the PLAT cards of the name with the old id format, or null when there is none. */
     stray: (item: CardmarketPromoItem) => {
@@ -304,10 +342,20 @@ function useItemText(baseSet: string | null) {
       if (baseSet === null && (reason === 'no_base_card' || reason === 'invalid_base')) {
         return t(`matching.missing.platedReasons.${reason}`);
       }
+      const refs = (item.candidates ?? []).map((one) => cardRef(one.set_id, one.card_id));
+      if (baseSet !== null && reason === 'ambiguous_base') {
+        return t('matching.missing.promoReasons.ambiguous_base', { refs: refs.join(', ') });
+      }
+      if (baseSet !== null && reason === 'no_base_card' && companions.length > 0) {
+        return t('matching.missing.promoReasons.no_base_card_companions', {
+          base: baseSet,
+          companions: companions.map((one) => one.base).join(', '),
+        });
+      }
       return t(`matching.missing.reasons.${reason}`, {
         ref: item.base === null ? '' : cardRef(item.base.set_id, item.base.card_id),
         base: baseSet ?? '',
-        refs: (item.candidates ?? []).map((one) => cardRef(one.set_id, one.card_id)).join(', '),
+        refs: refs.join(', '),
       });
     },
   };
@@ -361,7 +409,7 @@ function Products({ item }: { item: CardmarketPromoItem }) {
 /** From 860 px: one row an item, the checkbox first. */
 function PlanTable({ plan, ...rest }: ListProps) {
   const { t } = useTranslation('admin');
-  const text = useItemText(plan.set.base);
+  const text = useItemText(plan.set.base, plan.set.companions);
   const plated = plan.set.base === null;
   return (
     <TableScroll>
@@ -402,7 +450,16 @@ function PlanTable({ plan, ...rest }: ListProps) {
                     </span>
                   )}
                 </td>
-                <td className={styles.nowrap}>{text.proposed(item) ?? '—'}</td>
+                <td className={styles.nowrap}>
+                  {text.companion(item) === null ? (
+                    (text.proposed(item) ?? '—')
+                  ) : (
+                    <span className={styles.cellStack}>
+                      <span>{text.proposed(item)}</span>
+                      <span className={styles.muted}>{text.companion(item)}</span>
+                    </span>
+                  )}
+                </td>
                 <td>
                   <span className={styles.cellStack}>
                     <span>
@@ -430,12 +487,13 @@ function PlanTable({ plan, ...rest }: ListProps) {
 /** Below 860 px: one card an item, the checkbox next to its product. */
 function PlanCards({ plan, ...rest }: ListProps) {
   const { t } = useTranslation('admin');
-  const text = useItemText(plan.set.base);
+  const text = useItemText(plan.set.base, plan.set.companions);
   return (
     <ul aria-label={t('matching.missing.caption')} className={styles.rows}>
       {plan.items.map((item) => {
         const base = text.base(item);
         const proposed = text.proposed(item);
+        const companion = text.companion(item);
         return (
           <li key={item.product_id} className={styles.row}>
             <div className={styles.rowHead}>
@@ -451,6 +509,7 @@ function PlanCards({ plan, ...rest }: ListProps) {
                     : t('matching.missing.mapping', { base, promo: proposed })}
                 </span>
                 <span className={styles.muted}>{text.baseName(item)}</span>
+                {companion !== null && <span className={styles.muted}>{companion}</span>}
               </p>
             )}
             <p className={styles.kindLine}>

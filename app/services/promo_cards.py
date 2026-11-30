@@ -38,6 +38,18 @@ cards as copies of their base cards (every card field but the image) through
 `catalog_admin.create_cards`, the same creation and checks as `POST /admin/cards`; a card that
 exists is skipped, never overwritten. Auto-match links the products afterwards
 (`daily_prices.classify_unmapped`).
+
+Companion promo sets (CM-o, owner request 2026-11-29): Cardmarket has ONE promo expansion,
+"Origins Promos" (mapped to OGNX), holding the promos of Origins (OGN -> OGNX) and of Proving
+Grounds (OGS -> OGSX). `cardmarket_matcher.COMPANION_SETS` is the single source: the companions
+of a promo set P are the sets C of `COMPANION_SETS[P]` that exist with their base set. Each card
+group of P's expansions picks ONE target set by its base cards: only in P's base -> P (as above);
+only in the base of one companion C -> C (`C/<id of the base card>`, a copy of it); in several
+of those bases -> every product is `ambiguous_base` with the base cards as `candidates`; none ->
+the first set (P, then the companions) with a promo card of the name, else `no_base_card`.
+Inside the target set the pairing is the one above. A companion set has no plan of its own
+(its products are in P's expansion); one `create` call creates the cards of P and of its
+companions, one audit row with `sets` (cards created per set).
 """
 import re
 from collections import defaultdict
@@ -82,6 +94,7 @@ _MANUAL_TEXT = {
     NO_BASE_CARD: 'no card of this name in {base}',
     NO_METACARD: 'Cardmarket gives it no card group',
     INVALID_BASE: 'its base card cannot be copied',
+    AMBIGUOUS_BASE: 'a base card of this name in several sets: {candidates}',
 }
 _PLATED_TEXT = {
     NO_SLOT: 'no card slot left: link it by hand',
@@ -116,11 +129,35 @@ def base_of(set_id: str) -> str | None:
     return None
 
 
-def _set_header(promo: RbSet, base: RbSet | None, expansions: list) -> dict:
-    return {'id': promo.rbset_id, 'name': promo.rbset_name,
-            'base': base.rbset_id if base is not None else None,
-            'base_name': base.rbset_name if base is not None else None,
-            'expansions': sorted(expansions)}
+def companions_of(set_id: str, sets: dict) -> list[tuple[RbSet, RbSet]]:
+    """`[(companion set, its base set)]` of a promo set (CM-o): the sets of
+    `cardmarket_matcher.COMPANION_SETS[set_id]` that exist with their base set, in order."""
+    result = []
+    for extra in matcher.COMPANION_SETS.get(set_id, ()):
+        extra_base = base_of(extra)
+        if extra in sets and extra_base in sets:
+            result.append((sets[extra], sets[extra_base]))
+    return result
+
+
+def _holder_of(set_id: str) -> str | None:
+    """The promo set whose expansion holds the products of the companion `set_id` (OGSX ->
+    OGNX), or None."""
+    return next((owner for owner, extras in matcher.COMPANION_SETS.items()
+                 if set_id in extras), None)
+
+
+def _set_header(promo: RbSet, base: RbSet | None, expansions: list, companions=()) -> dict:
+    header = {'id': promo.rbset_id, 'name': promo.rbset_name,
+              'base': base.rbset_id if base is not None else None,
+              'base_name': base.rbset_name if base is not None else None,
+              'expansions': sorted(expansions)}
+    if companions:
+        header['companions'] = [{'id': extra.rbset_id, 'name': extra.rbset_name,
+                                 'base': extra_base.rbset_id,
+                                 'base_name': extra_base.rbset_name}
+                                for extra, extra_base in companions]
+    return header
 
 
 def _all_sets() -> dict:
@@ -144,6 +181,10 @@ def _check_set(set_id: str) -> tuple[RbSet, RbSet | None, list, dict]:
         sa.select(RbcmExpansion.rbexp_id).where(RbcmExpansion.rbexp_rbset_id == set_id))
         .scalars())
     if not expansions:
+        holder = _holder_of(set_id)
+        if holder is not None:
+            raise SetRefused(f'{set_id} has no Cardmarket expansion of its own: its products '
+                             f'are in {holder}.')
         raise SetRefused(f'No Cardmarket expansion is mapped to {set_id}: map it in the '
                          f'Expansions tab first.')
     return sets[set_id], sets.get(base_id) if set_id != PLATED_SET else None, expansions, sets
@@ -155,15 +196,22 @@ def _latest_date():
 
 class _Plans:
     """The plans of several promo sets `[(promo, base, expansion ids)]` (PLAT: base None)
-    from one read of the latest load: products, the cards of the base and promo sets (every
-    card when PLAT is one of them: its origins can be in any set), the taken slots of the
-    promo sets and the prices. Six statements whatever the number of sets and products.
-    `set_ids` = every set id (the promo sets are never origins of a plated card)."""
+    from one read of the latest load: products, the cards of the base and promo sets and of
+    their companions (CM-o) (every card when PLAT is one of them: its origins can be in any
+    set), the taken slots of the promo sets and their companions and the prices. Six statements
+    whatever the number of sets and products. `sets` = every set by id (the promo sets are
+    never origins of a plated card)."""
 
-    def __init__(self, promos, set_ids=()):
+    def __init__(self, promos, sets=None):
         self.date = _latest_date()
         self.promos = promos
-        self.set_ids = set(set_ids)
+        self.set_ids = set(sets or {})
+        self.companions = {promo.rbset_id: companions_of(promo.rbset_id, sets or {})
+                           for promo, base, _exps in promos if base is not None}
+        extra_ids = {one.rbset_id for pairs in self.companions.values()
+                     for extra, extra_base in pairs for one in (extra, extra_base)}
+        target_ids = [promo.rbset_id for promo, _b, _e in promos] + sorted(
+            extra.rbset_id for pairs in self.companions.values() for extra, _eb in pairs)
         exp_to_set = {exp: promo.rbset_id for promo, _base, exps in promos for exp in exps}
         self.products = defaultdict(list)
         if self.date is None or not exp_to_set:
@@ -184,14 +232,13 @@ class _Plans:
         if all(base is not None for _p, base, _e in promos):
             cards = cards.where(RbCard.rbcar_rbset_id.in_(
                 {promo.rbset_id for promo, _b, _e in promos}
-                | {base.rbset_id for _p, base, _e in promos}))
+                | {base.rbset_id for _p, base, _e in promos} | extra_ids))
         self.cards = db.session.execute(cards).scalars().all()
         self.index = matcher._build_card_index(self.cards)
         self.taken = set(db.session.execute(sa.select(
             RbcmProductCardMap.rbpcm_rbset_id, RbcmProductCardMap.rbpcm_rbcar_id,
             RbcmProductCardMap.rbpcm_foil).where(
-                RbcmProductCardMap.rbpcm_rbset_id.in_(
-                    [promo.rbset_id for promo, _b, _e in promos]))).all())
+                RbcmProductCardMap.rbpcm_rbset_id.in_(target_ids))).all())
         self.prices = matcher._get_latest_prices([p.rbprd_id_product for p in rows])
 
     def price(self, product):
@@ -208,9 +255,13 @@ class _Plans:
         manual product; by product name, then price. PLAT (base None): `_plated_items`."""
         if base is None:
             return _sorted_items(self._plated_items(promo))
-        p_id, b_id = promo.rbset_id, base.rbset_id
-        in_promo = {card.rbcar_id.lower(): card for card in self.cards
-                    if card.rbcar_rbset_id == p_id}
+        p_id = promo.rbset_id
+        # (target set, its base set): the promo set first, then its companions (CM-o)
+        target_sets = [(p_id, base.rbset_id)] + [
+            (extra.rbset_id, extra_base.rbset_id)
+            for extra, extra_base in self.companions.get(p_id, [])]
+        in_target = {set_id: {card.rbcar_id.lower(): card for card in self.cards
+                              if card.rbcar_rbset_id == set_id} for set_id, _b in target_sets}
         groups, loose = defaultdict(list), []
         for product in self.products.get(p_id, []):
             if product.rbprd_id_metacard:
@@ -219,12 +270,15 @@ class _Plans:
                 loose.append(product)
         targets, manual = {}, []
         for products in groups.values():
-            self._pair(products, p_id, b_id, in_promo, targets, manual)
-        manual.extend((product, NO_METACARD, None) for product in loose)
+            self._pair(products, target_sets, in_target, targets, manual)
+        manual.extend((product, NO_METACARD, None, None) for product in loose)
 
-        items = [self._target_item(target, p_id) for target in targets.values()]
-        items.extend(self._manual_item(product, reason, card)
-                     for product, reason, card in manual)
+        items = [self._target_item(target, target['set_id']) for target in targets.values()]
+        for product, reason, card, candidates in manual:
+            item = self._manual_item(product, reason, card)
+            if candidates is not None:
+                item['candidates'] = [_card_brief(one) for one in candidates]
+            items.append(item)
         return _sorted_items(items)
 
     def _plated_items(self, plated: RbSet) -> list[dict]:
@@ -279,9 +333,12 @@ class _Plans:
                           **hint} for product in products[len(free):])
         return items
 
-    def _pair(self, products, p_id, b_id, in_promo, targets, manual):
+    def _pair(self, products, target_sets, in_target, targets, manual):
         """Pair the products of one card group with the promo cards of their name: the base
-        cards copied (or the promo card already there), ranked as the promo card."""
+        cards copied (or the promo card already there), ranked as the promo card. The target
+        set is the one of `target_sets` (`[(set, base set)]`, the promo set first, CM-o) whose
+        base set has cards of the name; several -> `ambiguous_base`; none -> the first with a
+        promo card of the name, else the promo set."""
         names = {matcher.normalize_name(p.rbprd_name) for p in products} - {''}
         found, seen = [], set()
         for name in sorted(names):
@@ -290,6 +347,18 @@ class _Plans:
                 if key not in seen:
                     seen.add(key)
                     found.append(card)
+        in_sets = {card.rbcar_rbset_id for card in found}
+        with_base = [pair for pair in target_sets if pair[1] in in_sets]
+        if len(with_base) > 1:
+            bases = {b_id for _t, b_id in with_base}
+            candidates = sorted((card for card in found if card.rbcar_rbset_id in bases),
+                                key=lambda card: (card.rbcar_rbset_id, card.rbcar_id))
+            manual.extend((product, AMBIGUOUS_BASE, None, candidates)
+                          for product in sorted(products, key=self._order))
+            return
+        p_id, b_id = (with_base[0] if with_base else next(
+            (pair for pair in target_sets if pair[0] in in_sets), target_sets[0]))
+        in_promo = in_target[p_id]
         group_targets = {}
         for card in found:
             if card.rbcar_rbset_id == p_id:
@@ -306,7 +375,7 @@ class _Plans:
             pair[1]['card'] or _clone_shape(pair[1]['base'], p_id, pair[0])))
         prices = sorted(products, key=self._order)
         if not ordered:
-            manual.extend((product, NO_BASE_CARD, None) for product in prices)
+            manual.extend((product, NO_BASE_CARD, None, None) for product in prices)
             return
         slots = []
         for key, target in ordered:
@@ -314,13 +383,14 @@ class _Plans:
             slots.extend((key, target, foil)
                          for _card, foil in matcher._expand_slots(shape, taken=self.taken))
         for product, (key, target, foil) in zip(prices, slots):
-            entry = targets.setdefault(key, {'key': key, 'card': target['card'],
-                                             'base': target['base'], 'products': []})
+            entry = targets.setdefault((p_id, key), {'key': key, 'set_id': p_id,
+                                                     'card': target['card'],
+                                                     'base': target['base'], 'products': []})
             entry['base'] = entry['base'] or target['base']
             entry['products'].append((product, foil))
         last_base = next((target['base'] for _key, target in reversed(ordered)
                           if target['base'] is not None), None)
-        manual.extend((product, NO_SLOT, last_base) for product in prices[len(slots):])
+        manual.extend((product, NO_SLOT, last_base, None) for product in prices[len(slots):])
 
     def _target_item(self, target, p_id) -> dict:
         products = sorted(target['products'], key=lambda pair: self._order(pair[0]))
@@ -399,12 +469,16 @@ def _plated_targets(found: list, same_name: list, by_id: dict) -> list[dict] | N
              'base': next((one for one in found if _plated_key(one) == key), None)}]
 
 
-def _manual_text(item: dict, base: RbSet | None) -> str:
-    """Why a product gets no card, for the 400 of `create`."""
+def _manual_text(item: dict, base: RbSet | None, companions=()) -> str:
+    """Why a product gets no card, for the 400 of `create` (`companions`: CM-o, their base
+    sets are named with the promo set's: `OGN or OGS`)."""
+    candidates = ', '.join(f"{one['set_id']}-{one['card_id']}"
+                           for one in item.get('candidates', []))
     if base is None:
-        return _PLATED_TEXT[item['reason']].format(candidates=', '.join(
-            f"{one['set_id']}-{one['card_id']}" for one in item.get('candidates', [])))
-    return _MANUAL_TEXT[item['reason']].format(base=base.rbset_id)
+        return _PLATED_TEXT[item['reason']].format(candidates=candidates)
+    bases = ' or '.join([base.rbset_id] + [extra_base.rbset_id
+                                           for _extra, extra_base in companions])
+    return _MANUAL_TEXT[item['reason']].format(base=bases, candidates=candidates)
 
 
 def _clone_shape(base: RbCard, p_id: str, key: str):
@@ -446,7 +520,8 @@ def _summary(items) -> dict:
 def promo_sets() -> dict:
     """The usable promo sets (an id ending with X, its base set, a mapped expansion) and PLAT
     (with a mapped expansion; base null), by id, with the products whose card is missing and
-    the cards to create. Eight statements whatever the number of sets and products."""
+    the cards to create (those of its companion sets included, CM-o: the header lists them as
+    `companions`). Eight statements whatever the number of sets and products."""
     by_set = defaultdict(list)
     for exp_id, set_id in db.session.execute(
             sa.select(RbcmExpansion.rbexp_id, RbcmExpansion.rbexp_rbset_id)
@@ -465,7 +540,8 @@ def promo_sets() -> dict:
     result = []
     for promo, base, exps in promos:
         summary = _summary(plans.items(promo, base))
-        result.append({**_set_header(promo, base, exps),
+        result.append({**_set_header(promo, base, exps,
+                                     plans.companions.get(promo.rbset_id, ())),
                        'products_missing': summary['products_to_create'],
                        'cards_to_create': summary['cards_to_create']})
     return {'date': iso(plans.date) if plans.date else None, 'sets': result}
@@ -474,17 +550,21 @@ def promo_sets() -> dict:
 def _plan(set_id: str):
     promo, base, exps, sets = _check_set(set_id)
     plans = _Plans([(promo, base, exps)], sets)
-    return promo, base, exps, plans.date, plans.items(promo, base)
+    return (promo, base, exps, plans.companions.get(promo.rbset_id, []), plans.date,
+            plans.items(promo, base))
 
 
 def plan(set_id: str) -> dict:
     """The plan of one promo set or of PLAT: `{set, date, items, summary}` (a PLAT item also
     has `candidates`: the origin cards of an `ambiguous_base` product, and `stray_cards`: the
     ids of the PLAT cards of its name with the old id format); SetRefused for a set
-    that is not a usable promo set. Eight statements whatever the number of products. Writes
-    nothing."""
-    promo, base, exps, date, items = _plan(set_id)
-    return {'set': _set_header(promo, base, exps), 'date': iso(date) if date else None,
+    that is not a usable promo set (a companion set, CM-o, names the set holding its
+    products). Items of a companion set carry its id in `proposed.set_id`; an `ambiguous_base`
+    item of a promo set carries `candidates` (its base cards in several base sets). Eight
+    statements whatever the number of products. Writes nothing."""
+    promo, base, exps, companions, date, items = _plan(set_id)
+    return {'set': _set_header(promo, base, exps, companions),
+            'date': iso(date) if date else None,
             'items': [_public(item) for item in items], 'summary': _summary(items)}
 
 
@@ -493,8 +573,9 @@ def create(set_id: str, product_ids) -> dict:
     chooses its card) in the caller's transaction, through `catalog_admin.create_cards`; an
     item whose card exists is skipped. SetRefused, ProductsRefused (unknown or manual products,
     nothing written). Returns `{created, skipped, audit}` (`audit` = the details of the one
-    audit row of the call). Does not commit."""
-    promo, base, _exps, _date, items = _plan(set_id)
+    audit row of the call; CM-o: `sets` = the cards created per set when the set has
+    companions). Does not commit."""
+    promo, base, _exps, companions, _date, items = _plan(set_id)
     by_product = {pid: item for item in items for pid in item['product_ids']}
     wanted = list(dict.fromkeys(product_ids))
     unknown = sorted(pid for pid in wanted if pid not in by_product)
@@ -505,7 +586,8 @@ def create(set_id: str, product_ids) -> dict:
         noun = 'promo card' if base is not None else 'plated card'
         if manual:
             parts.append(f'These products get no {noun}: ' + ', '.join(
-                f'{pid} ({_manual_text(by_product[pid], base)})' for pid in manual) + '.')
+                f'{pid} ({_manual_text(by_product[pid], base, companions)})'
+                for pid in manual) + '.')
         if unknown:
             parts.append(f'These products are not unmatched products of {promo.rbset_id}: '
                          + ', '.join(str(pid) for pid in unknown) + '.')
@@ -519,13 +601,18 @@ def create(set_id: str, product_ids) -> dict:
                 'base': {'set_id': item['base']['set_id'], 'card_id': item['base']['card_id']},
                 'product_ids': item['product_ids']}
                for card, item in zip(cards, to_create)]
+    audit = {'set_id': promo.rbset_id, 'base': base.rbset_id if base is not None else None,
+             'created': len(created),
+             'skipped': len(skipped), 'products': len(wanted),
+             'cards': [card['card_id'] for card in created][:200]}
+    if companions:
+        audit['sets'] = {one: sum(1 for card in created if card['set_id'] == one)
+                         for one in [promo.rbset_id] + [extra.rbset_id
+                                                        for extra, _b in companions]}
     return {
         'created': created,
         'skipped': [{'set_id': item['proposed']['set_id'],
                      'card_id': item['proposed']['card_id'], 'reason': item['reason'],
                      'product_ids': item['product_ids']} for item in skipped],
-        'audit': {'set_id': promo.rbset_id, 'base': base.rbset_id if base is not None else None,
-                  'created': len(created),
-                  'skipped': len(skipped), 'products': len(wanted),
-                  'cards': [card['card_id'] for card in created][:200]},
+        'audit': audit,
     }

@@ -225,6 +225,21 @@ export const OTHER_SET_REVIEW_ITEM = {
   },
 };
 
+/** CM-o S4: an Origins Promos product named only in OGS: its card belongs in the companion OGSX. */
+export const OGSX_REVIEW_ITEM = {
+  product_id: 930002,
+  name: 'Flash',
+  expansion_id: 6322,
+  reason: 'no_candidates',
+  candidates: [],
+  reason_detail: 'other_set_only',
+  detail: {
+    set_id: 'OGNX',
+    suggested_set: 'OGSX',
+    candidates: [{ set: 'OGS', id: '011', name: 'Flash' }],
+  },
+};
+
 export const PREVIEW = {
   date: '2026-11-06',
   proposed: 5,
@@ -591,6 +606,47 @@ export const promoPlan = (items = PROMO_ITEMS) => ({
     products: items.reduce((sum, one) => sum + one.product_ids.length, 0),
   },
 });
+
+/**
+ * Companion promo sets (CM-o): the Origins Promos expansion (OGNX) also holds the Proving
+ * Grounds promos, whose cards go to OGSX (copies of their OGS cards).
+ */
+export const OGNX_COMPANIONS = [
+  { id: 'OGSX', name: 'Proving Grounds Promos', base: 'OGS', base_name: 'Proving Grounds' },
+];
+
+export const COMPANION_PROMO_SETS = PROMO_SETS.map((one) =>
+  one.id === 'OGNX'
+    ? { ...one, products_missing: 5, cards_to_create: 3, companions: OGNX_COMPANIONS }
+    : one,
+);
+
+export const COMPANION_ITEMS = [
+  ...PROMO_ITEMS,
+  promoItem(5001, 'Flash', 0.4, {
+    product_ids: [5001, 5002],
+    products: [
+      { id: 5001, name: 'Flash', price: 0.4, foil: 'N' },
+      { id: 5002, name: 'Flash (Foil)', price: 1.2, foil: 'S' },
+    ],
+    base: { set_id: 'OGS', card_id: '011', name: 'Flash', rarity: 'Common', type: 'Spell' },
+    proposed: { set_id: 'OGSX', card_id: '011' },
+    status: 'create',
+    reason: 'clone',
+  }),
+  promoItem(5005, 'Highlander', 1, {
+    candidates: [
+      { set_id: 'OGN', card_id: '120', name: 'Highlander', rarity: 'Rare', type: 'Unit' },
+      { set_id: 'OGS', card_id: '019', name: 'Highlander', rarity: 'Rare', type: 'Unit' },
+    ],
+    reason: 'ambiguous_base',
+  }),
+];
+
+export const companionPlan = (items = COMPANION_ITEMS) => {
+  const plan = promoPlan(items);
+  return { ...plan, set: { ...plan.set, companions: OGNX_COMPANIONS } };
+};
 
 /** Missing plated cards (CM-k): the plan of PLAT (no base set; origin cards by name). */
 const originCard = (
@@ -1048,7 +1104,8 @@ export function matchingApi({
     http.post(`${BASE}/promo-cards`, async ({ request }) => {
       await record(request);
       const body = (await request.json()) as { set_id: string; product_ids: number[] };
-      const items = body.set_id === 'PLAT' ? PLATED_ITEMS : PROMO_ITEMS;
+      const plan = promo as { items?: typeof PROMO_ITEMS };
+      const items = body.set_id === 'PLAT' ? PLATED_ITEMS : (plan.items ?? PROMO_ITEMS);
       const chosen = items.filter(
         (one) =>
           one.status === 'create' && one.product_ids.some((id) => body.product_ids.includes(id)),
@@ -1056,7 +1113,7 @@ export function matchingApi({
       return ok(
         {
           created: chosen.map((one) => ({
-            set_id: body.set_id,
+            set_id: one.proposed!.set_id,
             card_id: one.proposed!.card_id,
             name: one.base!.name,
             base: { set_id: one.base!.set_id, card_id: one.base!.card_id },
