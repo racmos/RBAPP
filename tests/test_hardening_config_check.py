@@ -198,3 +198,56 @@ class TestWhenTheAppCannotStart:
                          'DATABASE_URL': 'sqlite:///:memory:', 'TOTP_ENCRYPTION_KEY': _totp_key()})
         assert done.returncode == 0, done.stdout + done.stderr
         assert done.stdout.splitlines()[-1] == 'Result: 0 FAIL, 0 WARN (RB_ENV=production)'
+
+
+class TestMonitoring:
+    """F12-e S3.4: the monitoring variables as information, never FAIL, names only."""
+
+    NAMES = ('ALERT_WEBHOOK_URL', 'ALERT_WEBHOOK_FORMAT', 'ALERT_DEDUP_MINUTES',
+             'HEARTBEAT_URL_DAILY_PRICES', 'HEARTBEAT_URL_RIOT_SYNC', 'HEARTBEAT_URL_FOO')
+
+    def _env(self, clean_env, **extra):
+        for name in self.NAMES:
+            clean_env.delenv(name, raising=False)
+        return _sound(clean_env, **extra)
+
+    def test_all_unset(self, app, clean_env):
+        self._env(clean_env)
+        result = _run(app)
+        assert result.exit_code == 0, result.output
+        lines = result.output.splitlines()
+        assert lines[-5:] == [
+            'OK   ALERT_WEBHOOK_URL (not set: alerts only in the journal)',
+            'OK   ALERT_WEBHOOK_FORMAT',
+            'OK   ALERT_DEDUP_MINUTES',
+            'OK   HEARTBEAT_URL_<KIND> (none set)',
+            'Result: 0 FAIL, 0 WARN (RB_ENV=production)']
+
+    def test_all_set(self, app, clean_env):
+        self._env(clean_env, ALERT_WEBHOOK_URL='https://hooks.example.test/' + LEAK,
+                  ALERT_WEBHOOK_FORMAT='generic', ALERT_DEDUP_MINUTES='0',
+                  HEARTBEAT_URL_RIOT_SYNC='https://hc.example.test/' + LEAK,
+                  HEARTBEAT_URL_DAILY_PRICES='http://hc.example.test/' + LEAK)
+        result = _run(app)
+        assert result.exit_code == 0, result.output
+        lines = result.output.splitlines()
+        assert 'OK   ALERT_WEBHOOK_URL (set)' in lines
+        assert 'OK   HEARTBEAT_URL_<KIND> (set: DAILY_PRICES, RIOT_SYNC)' in lines
+        assert lines[-1] == 'Result: 0 FAIL, 0 WARN (RB_ENV=production)'
+        assert LEAK[:8] not in result.output and 'example.test' not in result.output
+
+    def test_bad_values_are_warnings(self, app, clean_env):
+        self._env(clean_env, ALERT_WEBHOOK_URL='ftp://' + LEAK, ALERT_WEBHOOK_FORMAT='slack',
+                  ALERT_DEDUP_MINUTES='soon', HEARTBEAT_URL_FOO='file:///' + LEAK,
+                  HEARTBEAT_URL_DAILY_PRICES='https://hc.example.test/x')
+        result = _run(app)
+        assert result.exit_code == 0, result.output
+        lines = result.output.splitlines()
+        for line in ('WARN ALERT_WEBHOOK_URL must start with https:// or http://',
+                     'WARN ALERT_WEBHOOK_FORMAT must be discord or generic',
+                     'WARN ALERT_DEDUP_MINUTES must be a whole number from 0 to 10080',
+                     'WARN HEARTBEAT_URL_FOO must start with https:// or http://',
+                     'OK   HEARTBEAT_URL_<KIND> (set: DAILY_PRICES)'):
+            assert line in lines, line
+        assert lines[-1] == 'Result: 0 FAIL, 4 WARN (RB_ENV=production)'
+        assert LEAK[:8] not in result.output and 'slack' not in result.output

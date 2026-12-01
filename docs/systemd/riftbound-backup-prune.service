@@ -2,11 +2,12 @@
 # Template: user, paths and environment file are the same placeholders as
 # docs/riftbound.service; adapt them to the server. The environment file must
 # hold the settings the script reads: RB_BACKUP_DIR (unset = ~/backups/rbapp).
-# Alerts: OnFailure= and the alert unit come with F12-e (not here yet).
+# Alerts: OnFailure= starts riftbound-alert@.service (F12-e).
 # Install, switch from riftbound-backup.timer and rollback:
 # docs/knowledge/ops-runbook.md -> "Backups (F12-d)".
 [Unit]
 Description=Riftbound backup retention (7 daily, 4 weekly, 6 monthly)
+OnFailure=riftbound-alert@%n.service
 
 [Service]
 Type=oneshot

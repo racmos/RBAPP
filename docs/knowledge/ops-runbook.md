@@ -621,8 +621,8 @@ drill). PostgreSQL is a shared server: the scratch database must be one the role
    `systemctl list-timers 'riftbound-backup*'`.
 8. The old `riftbound_nightly_*` dumps are no longer pruned (only `db_backup.py`'s own nightly run did that):
    delete them by hand once they are older than you want to keep.
-9. Alerts: `OnFailure=` on these units comes with F12-e; until then read `backup.log` and
-   `systemctl list-timers` now and then (or set `BACKUP_HEARTBEAT_URL`).
+9. Alerts: the three units carry `OnFailure=riftbound-alert@%n.service` (F12-e): install the alert unit
+   too ("Monitoring and alerts (F12-e)" below), and set `BACKUP_HEARTBEAT_URL` for the missing-run alert.
 
 ### Rollback
 
@@ -630,6 +630,131 @@ drill). PostgreSQL is a shared server: the scratch database must be one the role
 `sudo systemctl enable --now riftbound-backup.timer` (the nightly database backup is back), remove the six
 units from `/etc/systemd/system/` and `sudo systemctl daemon-reload`. The backups already written stay in
 the folder (and on the target): keep them. Reverting the code removes only the two scripts.
+
+## Monitoring and alerts (F12-e)
+
+Three pieces, all **optional and silent while their variables are empty**: nothing is sent and nothing fails
+until the owner sets the webhook and the heartbeat URLs and installs the units. Requirement:
+`docs/requirements/F12/F12-e-monitoring.md`. The deploy of F12-e is a pull **and a restart**
+(`app/services/jobs.py` and `config.py` changed; `scripts/deploy.py` restarts by itself).
+
+- **Alerts** (`scripts/alert.py`): `venv/bin/python scripts/alert.py send --title <title> --message <text>
+  [--severity warn|fail]` posts one JSON alert to `ALERT_WEBHOOK_URL` (Discord `{"content": ...}` with mentions
+  off, or `{"title", "message", "severity", "host"}` with `ALERT_WEBHOOK_FORMAT=generic`; 10 s timeout). The text
+  is redacted (URL passwords, the webhook, `rb_live_` keys, `Bearer` tokens, e-mail addresses) and cut to 1500
+  characters. The same alert is sent again only after `ALERT_DEDUP_MINUTES` (state in `RB_STATE_DIR/alerts.json`).
+  Without `ALERT_WEBHOOK_URL` it writes one `ALERT [FAIL] ...` line to stderr (the journal) and exits 0. A failed
+  delivery exits 1 with `FAILED: alert delivery failed (<error class>).`; the webhook URL is never printed.
+- **`OnFailure=`**: every job and backup unit template (`riftbound-jobs.service`, `riftbound-daily.service`,
+  `riftbound-daily-retry.service`, `riftbound-riot-sync-am.service`, `riftbound-riot-sync-pm.service`,
+  `riftbound-sessions-purge.service`, `riftbound-backup.service`, `riftbound-backup-daily.service`,
+  `riftbound-backup-weekly.service`, `riftbound-backup-prune.service`, `riftbound-check-host.service`) has
+  `OnFailure=riftbound-alert@%n.service`: when the unit fails, systemd starts `riftbound-alert@.service` with the
+  unit's name, which posts `<unit> failed` and "Check: journalctl -u <unit> -n 50 --no-pager" (no log excerpt,
+  no personal data). A job that ends `error` does **not** fail `riftbound-jobs.service` (the runner exits 0):
+  missed jobs are caught by the heartbeats and the host checks.
+- **Host checks** (`scripts/check_host.py`), hourly through `riftbound-check-host.timer` (minute 10):
+  `venv/bin/python scripts/check_host.py [--backup-dir DIR] [--data-dir DIR]... [--url URL]
+  [--cert-host HOST[:PORT]] [--service NAME] [--alert]`. One line per check, then `Result: <n> FAIL, <m> WARN`:
+  disk of the checkout, the backups folder and each `--data-dir` (WARN >= 80 %, FAIL >= 90 %); the newest
+  `riftbound_daily_*` / `riftbound_nightly_*` dump (none or older than 26 h = FAIL, plain while
+  `BACKUP_ENCRYPTION_RECIPIENT` is set = WARN); the last successful `daily_prices` job from
+  `flask jobs list --limit 50` (older than 26 h or none = FAIL, unreadable = WARN) and jobs queued or running
+  for 2 h or more (WARN); the certificate of `--cert-host` (under 14 days WARN, under 3 FAIL); `systemctl
+  is-active rbapp.service`; `GET <url>/riftbound/api/v1/health` = 200 within 5 s. With `--alert` each WARN/FAIL
+  line is sent once (de-duplicated per check, so a growing number is not a new alert); nothing is sent when all
+  is OK. Exit 0 no FAIL, 1 a FAIL (already alerted: the unit counts it as success), 2 bad options, 3 an alert
+  not delivered or a crash (the unit's `OnFailure=` alerts). Output (tests, healthy host):
+
+  ```
+  OK   disk <deployed checkout>: 42% used, 58.0 GB free
+  OK   backup: newest riftbound_daily_20261201T023000Z.dump, 7 h old
+  OK   daily_prices: last success 2026-12-01 05:31:02 UTC (4 h ago)
+  OK   jobs: none queued or running for 2 h or more
+  OK   tls <public host>: expires 2027-02-01 (62 days)
+  OK   service rbapp.service: active
+  OK   health: GET /riftbound/api/v1/health answered 200
+  Result: 0 FAIL, 0 WARN
+  ```
+
+- **Job heartbeats** (F12-R19, in the app): after a job is recorded `success`, the runner sends one GET (5 s) to
+  `HEARTBEAT_URL_<KIND>` when it is set (kind upper-cased). A failed ping is one log line
+  `heartbeat failed kind=<kind> error=<error class>` (no URL) and never changes the job. The backup has its own
+  `BACKUP_HEARTBEAT_URL` ("Backups (F12-d)").
+
+### Settings
+
+Process environment only (the units' `EnvironmentFile=`; the job runner's heartbeats also work from the
+checkout's `.env` in development). Empty or unset = off. `flask config check` lists them as information (OK or
+WARN, never FAIL, names only). Commented lines for `.env.example`: `docs/knowledge/env-additions-f12e.txt`.
+
+| Variable | Used by | Meaning |
+|---|---|---|
+| `ALERT_WEBHOOK_URL` | alert.py, check_host.py `--alert`, the alert unit | The webhook; unset = alerts only in the journal. A secret: never printed, never in git or chats |
+| `ALERT_WEBHOOK_FORMAT` | alert.py | `discord` (default) or `generic` |
+| `ALERT_DEDUP_MINUTES` | alert.py | Minutes before the same alert goes out again (default 60, 0 = always, max 10080) |
+| `RB_STATE_DIR` | alert.py | De-duplication state folder; unset = `~/.local/state/rbapp`; the units set `/var/lib/rbapp` (`StateDirectory=rbapp`) |
+| `HEARTBEAT_URL_<KIND>` | the job runner | One per kind: `HEARTBEAT_URL_DAILY_PRICES`, `HEARTBEAT_URL_RIOT_SYNC`, `HEARTBEAT_URL_VALUE_SNAPSHOT`, `HEARTBEAT_URL_PRODUCTS_REFRESH`, `HEARTBEAT_URL_PRICE_ALERTS`, `HEARTBEAT_URL_SESSIONS_PURGE` (and `HEARTBEAT_URL_HEARTBEAT`, the diagnostic kind) |
+
+### Discord webhook (owner)
+
+1. In a private Discord server or channel only the owner can read: channel settings → Integrations → Webhooks →
+   New Webhook, name it `Rift Manager`, Copy Webhook URL.
+2. On the server: `sudoedit <service environment file>` and add `ALERT_WEBHOOK_URL=<webhook URL>` (mode 640, owner
+   root, group = the service user). Before the go-live switch, use the backup units' environment file of
+   "Backups (F12-d)" (the job units read the same `EnvironmentFile=`). Never paste the URL in a chat, ticket,
+   commit or unit file: anyone with it can post to the channel. Leaked: delete the webhook in Discord and make a
+   new one.
+3. Test (as the service user, with that environment):
+   ```bash
+   sudo systemd-run --quiet --pipe --wait --collect \
+     -p User=<service user> -p WorkingDirectory=<deployed checkout> -p EnvironmentFile=<service environment file> \
+     <deployed checkout>/venv/bin/python <deployed checkout>/scripts/alert.py send --title test --message test
+   ```
+   `Alert sent.` and a `**[FAIL] test**` message in the channel. Running it again within the hour prints
+   `Alert skipped: the same alert was sent less than 60 min ago.` Without the variable it prints
+   `ALERT [FAIL] test: test (ALERT_WEBHOOK_URL is not set: not sent)` and exits 0.
+
+### External uptime and heartbeat checks (owner, F12-R18)
+
+1. Pick a free external monitoring service (D-F12-5) with an HTTP(S) uptime check and heartbeat (cron) checks,
+   and make it alert to the same Discord channel (or e-mail).
+2. Uptime: one HTTPS check of `<BASE_URL>/riftbound/api/v1/health` every 5 minutes, expecting 200 (it answers
+   503 without the database). It runs from outside, so it also sees the proxy and DNS.
+3. Heartbeats: one check per job, period 1 day: `daily_prices` (grace 3 h: the 06:30 load and its 08:00
+   retry), `value_snapshot`, `products_refresh`, `price_alerts` (they follow `daily_prices`), `riot_sync` (twice a
+   day), `sessions_purge`, and the backup (`BACKUP_HEARTBEAT_URL`). Put each ping URL in the environment file:
+   `HEARTBEAT_URL_DAILY_PRICES=<ping URL>`, ... (a ping URL is a secret too).
+4. `flask config check` with that environment shows `OK   ALERT_WEBHOOK_URL (set)` and
+   `OK   HEARTBEAT_URL_<KIND> (set: DAILY_PRICES, ...)`; a heartbeat starts with the next successful job after
+   the runner reads the file (each run is a new process: nothing to restart).
+
+### Install the units (owner)
+
+1. Deploy the F12-e commit (pull + restart).
+2. Copy and adapt (user, paths, `EnvironmentFile=`; in `riftbound-check-host.service` replace `<APP_URL>` with
+   the app's base URL from this host, scheme included, and `<PUBLIC_HOST>` with the public host name whose
+   certificate the proxy serves; add a `--data-dir` per image folder on another filesystem):
+   `sudo cp docs/systemd/riftbound-alert@.service docs/systemd/riftbound-check-host.{service,timer} /etc/systemd/system/`.
+3. Add `OnFailure=riftbound-alert@%n.service` to the `[Unit]` section of each installed job and backup unit
+   (copy the new templates over them, keeping your edits, or `sudo systemctl edit <unit>` and add it there),
+   then `sudo systemctl daemon-reload`.
+4. Test the alert unit: `sudo systemctl start riftbound-alert@test.service`, then
+   `journalctl -u riftbound-alert@test.service -n 20 --no-pager` (`Alert sent.`, a "test failed" message).
+5. One check by hand: `sudo systemctl start riftbound-check-host.service`;
+   `journalctl -u riftbound-check-host.service -n 30 --no-pager`; fix or accept each WARN/FAIL.
+6. `sudo systemctl enable --now riftbound-check-host.timer`; `systemctl list-timers riftbound-check-host.timer`.
+7. Go-live check (F12-R32): force one failure, e.g. `sudo systemd-run --unit=rb-fail-test
+   -p OnFailure=riftbound-alert@rb-fail-test.service.service /bin/false`, and see the alert arrive.
+
+### Rollback
+
+`sudo systemctl disable --now riftbound-check-host.timer`; remove `OnFailure=` from the installed units (or copy
+the previous templates back), remove `riftbound-alert@.service` and `riftbound-check-host.*` from
+`/etc/systemd/system/`, `sudo systemctl daemon-reload`. Unset `ALERT_WEBHOOK_URL` and the `HEARTBEAT_URL_*` lines
+to stop every alert and ping at once (no restart needed for the scripts and the runner). Reverting the code
+removes the scripts and the heartbeats (deploy with a restart); `/var/lib/rbapp` holds only the de-duplication
+state and can be deleted.
 
 ## Scheduled jobs (from F4)
 

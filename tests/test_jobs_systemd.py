@@ -36,10 +36,13 @@ UNITS = ['riftbound-jobs.service', 'riftbound-jobs.timer', 'riftbound-daily.serv
          # F12-d: the new backups (the live riftbound-backup.* above stay as they are)
          'riftbound-backup-daily.service', 'riftbound-backup-daily.timer',
          'riftbound-backup-weekly.service', 'riftbound-backup-weekly.timer',
-         'riftbound-backup-prune.service', 'riftbound-backup-prune.timer']
+         'riftbound-backup-prune.service', 'riftbound-backup-prune.timer',
+         # F12-e: the alert unit and the hourly host checks
+         'riftbound-alert@.service', 'riftbound-check-host.service',
+         'riftbound-check-host.timer']
 
 
-def test_exactly_the_twenty_templates_exist():
+def test_exactly_the_twenty_three_templates_exist():
     assert sorted(p.name for p in SYSTEMD.iterdir() if p.is_file()) == sorted(UNITS)
     # F12-c: the one sub-folder holds the go-live drop-in template of the live unit, nothing else
     assert [p.name for p in SYSTEMD.iterdir() if p.is_dir()] == ['rbapp.service.d']
@@ -226,9 +229,8 @@ def test_f12d_backup_units(slot, args, calendar):
     assert service['ExecStart'] == f'{VENV_PYTHON} {BACKUP_SCRIPT} {args}'
     for key in ('User', 'Group', 'WorkingDirectory', 'EnvironmentFile'):
         assert service[key] == APP[key], key
-    # the alert unit is F12-e: only a comment here, no OnFailure= yet
-    text = service_path.read_text(encoding='utf-8')
-    assert 'OnFailure' not in service and 'F12-e' in text
+    # F12-e: a failure posts an alert (was: only a comment, no OnFailure= yet)
+    assert service['OnFailure'] == 'riftbound-alert@%n.service'
     timer = _directives(SYSTEMD / f'riftbound-backup-{slot}.timer')
     assert timer['OnCalendar'] == calendar
     assert timer['Persistent'] == 'true'
@@ -241,3 +243,63 @@ def test_the_live_nightly_backup_is_untouched():
     """The live timer keeps calling db_backup.py (F12-d adds units, it replaces none)."""
     service = _directives(SYSTEMD / 'riftbound-backup.service')
     assert service['ExecStart'].endswith('/scripts/db_backup.py')
+
+
+# --- F12-e: alert unit, host checks, OnFailure= ----------------------------------------------------
+
+ALERTED = ['riftbound-jobs.service', 'riftbound-daily.service', 'riftbound-daily-retry.service',
+           'riftbound-riot-sync-am.service', 'riftbound-riot-sync-pm.service',
+           'riftbound-sessions-purge.service', 'riftbound-backup.service',
+           'riftbound-backup-daily.service', 'riftbound-backup-weekly.service',
+           'riftbound-backup-prune.service', 'riftbound-check-host.service']
+
+
+def _unit_section(path):
+    text = path.read_text(encoding='utf-8')
+    return text.split('[Unit]', 1)[1].split('[Service]', 1)[0]
+
+
+@pytest.mark.parametrize('name', ALERTED)
+def test_failures_start_the_alert_unit(name):
+    assert 'OnFailure=riftbound-alert@%n.service' in _unit_section(SYSTEMD / name).splitlines()
+
+
+def test_every_other_service_is_alerted_except_the_alert_unit():
+    services = {u for u in UNITS if u.endswith('.service')}
+    assert services - set(ALERTED) == {'riftbound-alert@.service'}
+    assert 'OnFailure' not in _directives(SYSTEMD / 'riftbound-alert@.service')   # no loop
+
+
+def test_alert_unit():
+    unit = _directives(SYSTEMD / 'riftbound-alert@.service')
+    assert unit['ExecStart'] == (
+        f'{VENV_PYTHON} {APP["WorkingDirectory"]}/scripts/alert.py send --severity fail '
+        '--title "%i failed" --message "The systemd unit %i failed. Check: journalctl -u %i '
+        '-n 50 --no-pager"')
+    assert unit['StateDirectory'] == 'rbapp'
+    assert unit['Environment'] == '"RB_STATE_DIR=/var/lib/rbapp"'
+    assert (REPO / 'scripts' / 'alert.py').is_file()
+
+
+def test_check_host_units():
+    service = _directives(SYSTEMD / 'riftbound-check-host.service')
+    assert service['ExecStart'] == (
+        f'{VENV_PYTHON} {APP["WorkingDirectory"]}/scripts/check_host.py --alert '
+        f'--data-dir {APP["WorkingDirectory"]} --url <APP_URL> --cert-host <PUBLIC_HOST>')
+    # exit 1 = a FAIL the script already alerted; 2 (usage) and 3 (crash, delivery) alert
+    assert service['SuccessExitStatus'] == '1'
+    assert service['StateDirectory'] == 'rbapp'
+    assert service['Environment'] == '"RB_STATE_DIR=/var/lib/rbapp"'
+    timer = _directives(SYSTEMD / 'riftbound-check-host.timer')
+    assert timer['OnCalendar'] == '*-*-* *:10:00'
+    assert timer['Persistent'] == 'false'
+    assert timer['Unit'] == 'riftbound-check-host.service'
+    assert timer['WantedBy'] == 'timers.target'
+    assert (REPO / 'scripts' / 'check_host.py').is_file()
+
+
+def test_runbook_monitoring_section_names_every_unit():
+    runbook = (REPO / 'docs' / 'knowledge' / 'ops-runbook.md').read_text(encoding='utf-8')
+    section = runbook.split('## Monitoring and alerts (F12-e)', 1)[1].split('\n## ', 1)[0]
+    for name in ALERTED + ['riftbound-alert@.service', 'riftbound-check-host.timer']:
+        assert name in section, name
