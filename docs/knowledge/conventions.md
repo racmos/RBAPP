@@ -244,8 +244,12 @@ commit with the old suites is `902047c6579e5ee670e1fb4b103a941159b85c00`; recove
   in `config.py`, `.env.example` and the README together.
 - `docs/frontend.md` carries the frontend runbook; it keeps the
   rollback, service-worker and checklist sections. `docs/migrations.md` carries the migration runbook.
-- `docs/nginx_config` keeps exactly two `proxy_pass` lines and the headers CSRF and ProxyFix need
-  (the unit that edits it adds a test for it).
+- `docs/nginx_config` is the production proxy template (F12-f): placeholders only; every `proxy_pass` goes to
+  the one upstream `riftbound_app` (one per location, because body sizes and timeouts are per location; owner
+  answer 2026-12-01, superseding the earlier "exactly two `proxy_pass` lines", pending owner confirmation of
+  the openspec spa-hosting clause); nothing served from disk or cached by Nginx; the headers CSRF and
+  ProxyFix need at server level only; body sizes follow the app's limits. `tests/test_nginx_template.py`
+  guards it; a unit that changes an upload limit or a rate limit updates both.
 - Each unit updates `docs/knowledge/state.md` in its own PR (what changed, PR number placeholder, new
   follow-ups, known issues). Deploy and rollback steps live in `docs/knowledge/ops-runbook.md`; owner decisions
   in `docs/knowledge/product.md` (a change to a decision is recorded there and in `state.md`).

@@ -240,7 +240,8 @@ riftbound/
 │   ├── knowledge/           # Product, architecture, conventions, state, roadmap, workflow, ops runbook
 │   ├── requirements/        # Phase specs (F<n>/README.md) and unit requirements for gentle-shell
 │   ├── migrations.md        # Migration runbook
-│   ├── nginx_config         # Nginx template
+│   ├── nginx_config         # Production Nginx template (F12-f): placeholders only (<PUBLIC_HOST>, <APP_HOST>:5000, <CERT_DIR>, <NGINX_LOG_DIR>), one upstream riftbound_app, per-location client_max_body_size and the 300 s admin location from the code, six limit_req zones, access log without query string, HSTS commented; guarded by tests/test_nginx_template.py
+│   ├── production.md        # The owner's go-live guide (F12-f): steps 0-10 (decisions, DNS + certificate, firewall, RB_ENV=production, Nginx, backups, monitoring, CSP scan and flip, go-live checklist, rollback map, first week), linking ops-runbook sections
 │   ├── systemd/             # systemd templates: job runner timer (F4-a), daily load timers (F4-b); backup timers riftbound-backup-{daily,weekly,prune} (F12-d; the live riftbound-backup.* nightly kept); rbapp.service.d/production.conf.example (go-live drop-in: EnvironmentFile= + gunicorn -c gunicorn.conf.py, F12-c); riftbound-alert@.service (posts "<unit> failed" through scripts/alert.py) and riftbound-check-host.{service,timer} (hourly check_host.py --alert), with OnFailure=riftbound-alert@%n.service on every job and backup service (F12-e)
 │   └── riftbound.service    # systemd unit
 ├── openspec/                # Spec-driven development artifacts (SDD)
@@ -491,7 +492,7 @@ query = db.session.query(RbCollection, RbCard).join(
 python run.py                    # http://127.0.0.1:5000/riftbound (loopback, debug off)
 ```
 
-Production (systemd unit in `docs/riftbound.service`, Nginx template in `docs/nginx_config`):
+Production (systemd unit in `docs/riftbound.service`, Nginx template in `docs/nginx_config`; go-live steps in `docs/production.md`):
 ```bash
 flask config check                 # before every restart: exit 1 = the app would not start (F12-a)
 gunicorn -c gunicorn.conf.py       # settings in gunicorn.conf.py; bind RB_BIND, workers RB_WORKERS, threads RB_THREADS, timeout RB_TIMEOUT

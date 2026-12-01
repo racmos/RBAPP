@@ -1,109 +1,325 @@
 # =====================================================================
-# Nginx template for Riftbound (production layout).
+# Nginx template for Rift Manager in production (F12-f).
 #
-# One Flask application, served by Gunicorn on port 8000 (see
-# docs/riftbound.service), answers BOTH paths:
-#   /            a 302 to the app today (the new landing page comes back in F8)
-#   /riftbound/  the app (/riftbound/app/), its JSON API (/riftbound/api/v1), the card
-#                images (/riftbound/media/) and 302s from the old Jinja URLs
+# Placeholders only. Replace them on the Nginx host, never in this file:
+#   <PUBLIC_HOST>    the public host name (DNS name of the certificate)
+#   <APP_HOST>       the address of the host that runs Gunicorn (port 5000)
+#   <CERT_DIR>       the certificate folder (certbot: /etc/letsencrypt/live/<PUBLIC_HOST>)
+#   <NGINX_LOG_DIR>  the folder of the access and error logs of this site
+# Install, test and roll back: docs/production.md, step 4. The owner applies it;
+# an agent never changes the proxy (docs/knowledge/ops-runbook.md, "Never").
 #
-# Replace the server name, the certificate paths and the upstream address with
-# your own. Keep every address and credential out of the repository.
+# Topology: Nginx (TLS) on one host forwards to Gunicorn on <APP_HOST>:5000
+# (RB_BIND on every interface, port 5000, firewalled so only this Nginx
+# host reaches it: docs/production.md, step 2). One
+# Flask application answers every path:
+#   /                       a 302 to /riftbound/app/ (a landing page later, F8)
+#   /riftbound/app/         the React app (Cache-Control set by the app)
+#   /riftbound/api/v1/      the JSON API
+#   /riftbound/media/       card and product images, read by the app from its
+#                           data folders (never from disk by Nginx)
+#   /riftbound/...          302s from the old Jinja URLs
 #
-# Dev topology: the public Nginx may run on a separate proxy host that forwards
-# to the host running Gunicorn; then point the upstream below at that host
-# instead of 127.0.0.1. The app trusts exactly one proxy hop
-# (PROXY_FIX_X_FOR / PROXY_FIX_X_PROTO / PROXY_FIX_X_HOST = 1, the defaults), so
-# exactly one proxy may sit between the browser and Gunicorn. If you chain a
-# second one, raise the PROXY_FIX_* values to the real number of hops, otherwise
-# the client IP (rate limit, lockout) and the scheme are wrong. The proxy must
-# pass Host, X-Forwarded-Proto and X-Forwarded-For, and must not strip Referer.
+# The app trusts exactly ONE proxy hop (PROXY_FIX_X_FOR / _PROTO / _HOST = 1).
+# If a second proxy is ever chained in front, raise those values to the real
+# number of hops, otherwise the client IP (rate limits, lockout) and the scheme
+# are wrong.
+#
+# Rules of this file (tests/test_nginx_template.py checks them):
+#  - every proxy_pass goes to the one upstream `riftbound_app`; nothing is
+#    served from disk and nothing is cached by Nginx (proxy_cache off);
+#  - proxy_set_header, limit_req and add_header live at SERVER level only:
+#    Nginx drops ALL inherited ones in a location that declares one of its own;
+#  - the app sets X-Content-Type-Options, X-Frame-Options, Referrer-Policy,
+#    Permissions-Policy and the Content-Security-Policy (F12-a, F12-b): Nginx
+#    must not set them again;
+#  - no websocket: the app has none.
 # =====================================================================
 
-# Gunicorn (run:app). Port 8000 must be firewalled so only this host reaches it.
+# ---------------------------------------------------------------------
+# http level: this file is included inside the `http { }` block
+# (for example from sites-enabled/).
+# ---------------------------------------------------------------------
+
+# Gunicorn of the app. keepalive reuses connections; Gunicorn closes an idle
+# one after 2 s (its default), so Nginx drops them first (keepalive_timeout
+# 1s) and never sends a request on a connection Gunicorn is closing.
 upstream riftbound_app {
-    server 127.0.0.1:8000;
+    server <APP_HOST>:5000;
+    keepalive 8;
+    keepalive_timeout 1s;
 }
 
-# =====================================================================
-# Rate limit for the API auth endpoints (login, register; LOGIN-7). Goes at http level (this file is included there).
+# ---------------------------------------------------------------------
+# Rate limits: a GLOBAL net in front of the app's own limits.
 #
-# The key is the client IP only for POSTs to those URLs; every other request
-# gets an empty key and is never limited. The application has its own limiter
-# (10/min + 50/h for login, 5/h for register, per IP) but it counts PER GUNICORN
-# WORKER (in-memory storage), so with N workers the effective limit is up to N
-# times higher. This zone is the strict, global one. Keep it a bit looser than
-# the app limit so legitimate users meet the friendly app message first.
-# =====================================================================
-map "$request_method:$request_uri" $rb_auth_limit_key {
+# The app counts its limits PER GUNICORN WORKER (in-memory storage, D-F12-3),
+# so with N workers a client gets up to N times the app limit. These zones
+# count per client IP across every worker. Each burst lets a normal client
+# reach the app's own limit first (its 429 carries a code and Retry-After the
+# app shows), and the rate caps the total whatever the number of workers.
+# Nginx rates are per second or per minute; the app's per-hour limits become a
+# burst of the same size refilled at 1 request a minute.
+#
+# Each key is the client IP only for the requests the zone is for; every
+# other request gets an empty key and is never counted by that zone.
+#
+# zone       requests                         app limit (source)                        Nginx
+# rb_auth    POST /auth/* (login, register,   login 10/minute;50/hour, register 5/hour  20r/m burst 10
+#            mfa, logout)                     (app/services/auth.py)
+# rb_mfa     POST /auth/mfa                   10/minute;50/hour                         10r/m burst 10
+#                                             (auth.MFA_SIGNIN_RATE_LIMIT)
+# rb_2fa     POST /me/2fa/*                   20/hour shared (mfa.MFA_RATE_LIMIT)       1r/m burst 20
+# rb_reauth  POST /me/reauth                  20/hour (account.REAUTH_RATE_LIMIT)       1r/m burst 20
+# rb_apikey  POST, DELETE /me/api-key         none (POST needs a recent re-auth)        1r/m burst 10
+# rb_public  GET, HEAD /public/decks/<slug>   60 per minute                             60r/m burst 60
+#                                             (decks.PUBLIC_DECK_RATE_LIMIT)
+# (paths relative to /riftbound/api/v1; OAuth zones come only with F9-f/g)
+# ---------------------------------------------------------------------
+map "$request_method:$uri" $rb_auth_key {
     default "";
-    ~^POST:/riftbound/api/v1/auth/               $binary_remote_addr;
+    "~^POST:/riftbound/api/v1/auth/" $binary_remote_addr;
 }
-limit_req_zone $rb_auth_limit_key zone=rb_auth:10m rate=20r/m;
-limit_req_status 429;
+map "$request_method:$uri" $rb_mfa_key {
+    default "";
+    "~^POST:/riftbound/api/v1/auth/mfa$" $binary_remote_addr;
+}
+map "$request_method:$uri" $rb_2fa_key {
+    default "";
+    "~^POST:/riftbound/api/v1/me/2fa/" $binary_remote_addr;
+}
+map "$request_method:$uri" $rb_reauth_key {
+    default "";
+    "~^POST:/riftbound/api/v1/me/reauth$" $binary_remote_addr;
+}
+map "$request_method:$uri" $rb_apikey_key {
+    default "";
+    "~^(POST|DELETE):/riftbound/api/v1/me/api-key$" $binary_remote_addr;
+}
+map "$request_method:$uri" $rb_public_key {
+    default "";
+    "~^(GET|HEAD):/riftbound/api/v1/public/decks/" $binary_remote_addr;
+}
+limit_req_zone $rb_auth_key zone=rb_auth:10m rate=20r/m;
+limit_req_zone $rb_mfa_key zone=rb_mfa:10m rate=10r/m;
+limit_req_zone $rb_2fa_key zone=rb_2fa:10m rate=1r/m;
+limit_req_zone $rb_reauth_key zone=rb_reauth:10m rate=1r/m;
+limit_req_zone $rb_apikey_key zone=rb_apikey:10m rate=1r/m;
+limit_req_zone $rb_public_key zone=rb_public:10m rate=60r/m;
 
+# ---------------------------------------------------------------------
+# Access log WITHOUT the query string (D-F12-12): $rb_log_uri is the path
+# ($uri, never $request_uri, $request or $args) with the deck share slug
+# masked as the app masks it in its own log (a share slug is a secret link,
+# F5-g). No Referer, Cookie or Authorization value is logged. request_id is
+# the X-Request-ID Nginx sends to the app, so both logs share it.
+# The error log may still quote a request line (for example a limit_req
+# rejection): keep it at `warn`, private, and rotated with the access log.
+#
+# Rotation (D-F12-12: daily, 14 days), /etc/logrotate.d/riftbound-nginx:
+#
+#   <NGINX_LOG_DIR>/riftbound.*.log {
+#       daily
+#       rotate 14
+#       missingok
+#       notifempty
+#       compress
+#       delaycompress
+#       sharedscripts
+#       postrotate
+#           nginx -s reopen
+#       endscript
+#   }
+#
+# (Use the reopen command of your distribution's own nginx logrotate file if
+# it differs. Check: logrotate -d /etc/logrotate.d/riftbound-nginx.)
+# ---------------------------------------------------------------------
+map $uri $rb_log_uri {
+    default $uri;
+    "~^(?<rb_slug_base>/riftbound/(app/d|api/v1/public/decks)/)[^/]+(?<rb_slug_rest>.*)$" "${rb_slug_base}:slug${rb_slug_rest}";
+}
+log_format rb_noquery '$remote_addr [$time_iso8601] "$request_method $rb_log_uri $server_protocol" '
+                      '$status $body_bytes_sent $request_time "$http_user_agent" request_id=$request_id';
+
+# ---------------------------------------------------------------------
+# HTTP: everything goes to HTTPS (301). certbot renewals with the nginx
+# plugin add their own challenge location here for a moment.
+# ---------------------------------------------------------------------
 server {
     listen 80;
-    server_name example.com www.example.com;
+    # listen [::]:80;            # when the host has IPv6 (an AAAA record)
+    server_name <PUBLIC_HOST>;
+    server_tokens off;
 
     location / {
-        return 301 https://$host$request_uri;
+        return 301 https://<PUBLIC_HOST>$request_uri;
     }
 }
 
+# ---------------------------------------------------------------------
+# HTTPS: the site.
+# ---------------------------------------------------------------------
 server {
-    listen 443 ssl;
-    server_name example.com www.example.com;
+    # Nginx 1.25.1 and later prefer `listen 443 ssl;` plus `http2 on;`; this
+    # form works on every version (newer ones only warn).
+    listen 443 ssl http2;
+    # listen [::]:443 ssl http2;  # when the host has IPv6 (an AAAA record)
+    server_name <PUBLIC_HOST>;
+    server_tokens off;
 
-    # Existing SSL certificates
-    ssl_certificate /etc/letsencrypt/live/example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+    # --- TLS ---------------------------------------------------------
+    # Certificate by certbot (`certbot certonly --nginx -d <PUBLIC_HOST>`,
+    # renewed by its timer). These two lines are the certbot-managed ones:
+    ssl_certificate <CERT_DIR>/fullchain.pem;      # managed by certbot
+    ssl_certificate_key <CERT_DIR>/privkey.pem;    # managed by certbot
+    # Use `certbot certonly` (not `certbot --nginx` without certonly): the
+    # installer would add `include .../options-ssl-nginx.conf`, which repeats
+    # the ssl_* lines below (Nginx refuses duplicates).
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:rb_tls:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+    # OCSP stapling: only for a CA whose certificates name an OCSP responder.
+    # Let's Encrypt certificates no longer do (Let's Encrypt ended OCSP in
+    # 2025): with them Nginx ignores these lines and warns at every reload
+    # ("ssl_stapling" ignored, no OCSP responder URL in the certificate), so
+    # they stay commented. Another CA: uncomment them.
+    # ssl_stapling on;
+    # ssl_stapling_verify on;
+    # ssl_trusted_certificate <CERT_DIR>/chain.pem;
 
-    # Basic hardening
-    add_header X-Frame-Options SAMEORIGIN;
-    add_header X-Content-Type-Options nosniff;
+    # --- HSTS: a ONE-WAY DOOR ----------------------------------------
+    # Once a browser has seen this header it refuses plain HTTP for the
+    # whole host (every path, not only /riftbound/) for max-age (one year),
+    # and nothing on the server can take it back. Enable it ONLY after every
+    # go-live check passes over HTTPS (docs/production.md, step 8) and the
+    # certificate renews by itself. No includeSubDomains, no preload.
+    # add_header Strict-Transport-Security "max-age=31536000" always;
 
-    # The app trusts exactly these three headers (ProxyFix, PROXY_FIX_X_* = 1):
-    #  - Host and X-Forwarded-Proto: CSRF protection (Flask-WTF) checks on HTTPS that the
-    #    Referer of every POST matches https://<Host>/. Without X-Forwarded-Proto the app
-    #    believes the request is plain http (cookies, CSRF Referer check); with a wrong
-    #    Host every POST is rejected with "The referrer does not match the host".
-    #  - X-Forwarded-For: the client IP used by the in-app rate limiter.
-    # Do NOT strip the Referer header and do not send `Referrer-Policy: no-referrer`
-    # from Nginx: the browser would then omit it and every HTTPS POST would fail the
-    # CSRF check (the default policy, strict-origin-when-cross-origin, is fine).
-    # Declared once here; both locations inherit them.
+    # --- Logs --------------------------------------------------------
+    access_log <NGINX_LOG_DIR>/riftbound.access.log rb_noquery;
+    error_log <NGINX_LOG_DIR>/riftbound.error.log warn;
+
+    # --- Proxy to the app (inherited by every location below) --------
+    # The app trusts these headers (ProxyFix, one hop):
+    #  - Host and X-Forwarded-Proto: on HTTPS the CSRF check (Flask-WTF)
+    #    compares the Referer of every POST with https://<Host>/; without
+    #    X-Forwarded-Proto the app believes the request is plain http
+    #    (cookies, CSRF), with a wrong Host every POST fails "The referrer
+    #    does not match the host".
+    #  - X-Forwarded-Host: overwritten here so a client cannot choose the host
+    #    the app sees (PROXY_FIX_X_HOST=1 trusts it).
+    #  - X-Forwarded-For: the client IP of the app's rate limits and lockout.
+    #  - X-Request-ID: Nginx's id; the app logs it and sends it back.
+    # Never strip or rewrite the Referer header and never send
+    # `Referrer-Policy: no-referrer` from here: every HTTPS POST would fail the
+    # CSRF check. The app's strict-origin-when-cross-origin is right.
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Request-ID $request_id;
     proxy_redirect off;
+    proxy_cache off;
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 60s;
+    # 60 s for every request (the app's work over a minute runs as jobs).
+    # The long admin routes below get 300 s.
+    proxy_read_timeout 60s;
 
-    # `/` (today a 302 to /riftbound/app/; the F8 landing later).
-    location / {
+    # --- Request bodies ----------------------------------------------
+    # 1 MB for every JSON request; the few larger bodies get their own
+    # location below with the size the app accepts. (The 3m of the F12 phase
+    # spec, F12-R5, is out of date since F13-h raised the image uploads to
+    # 10 MB.)
+    client_max_body_size 1m;
+
+    # --- Rate limits (zones at the top) ------------------------------
+    limit_req zone=rb_auth burst=10 nodelay;
+    limit_req zone=rb_mfa burst=10 nodelay;
+    limit_req zone=rb_2fa burst=20 nodelay;
+    limit_req zone=rb_reauth burst=20 nodelay;
+    limit_req zone=rb_apikey burst=10 nodelay;
+    limit_req zone=rb_public burst=60 nodelay;
+    limit_req_status 429;
+
+    # --- Compression -------------------------------------------------
+    # Text only; images (png, jpeg, webp) are compressed already. SVG is
+    # text. JSON includes the API answers.
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_proxied any;
+    gzip_types text/plain text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml;
+
+    # --- Locations ---------------------------------------------------
+    # Avatar upload: the app refuses a body over 5 MB + 64 KB before reading
+    # it (app/services/avatars.py MAX_BODY_BYTES).
+    location = /riftbound/api/v1/me/avatar {
+        client_max_body_size 6m;
         proxy_pass http://riftbound_app;
     }
 
-    # The new app (/riftbound/app/) is served by Flask too: it is covered by the location
-    # below and needs no change. Optional notes, none of them required:
-    #  - gzip: `gzip on; gzip_types text/css text/javascript application/json
-    #    image/svg+xml application/manifest+json;` at http or server level shrinks the
-    #    JS/CSS of /riftbound/app/assets/.
-    #  - HSTS: `add_header Strict-Transport-Security "max-age=31536000" always;` once
-    #    every subdomain is HTTPS-only.
-    #  - Do not add a `Referrer-Policy: no-referrer` header here (see above), and do not
-    #    add a second proxy_pass for /riftbound/app/: Flask must keep answering it
-    #    (no-cache, immutable assets and the 503 without a build come from the app).
-    #  - Serving /riftbound/app/assets/ straight from disk with a static `location` (no
-    #    proxy_pass) is possible only when this host can read the build; it is deferred
-    #    to the deploy-tooling phase (F12).
-
-    # The application and the JSON API.
-    location /riftbound/ {
+    # Card and product image uploads (admin): a file of at most 10 MB
+    # (app/services/image_upload.py MAX_FILE_MB, F13-h) plus the multipart
+    # framing.
+    location ~ ^/riftbound/api/v1/admin/(cards/[^/]+/[^/]+|products/[0-9]+)/image$ {
+        client_max_body_size 11m;
         proxy_pass http://riftbound_app;
+    }
 
-        # API auth (login, register): at most 20 requests per minute per IP (+ a burst of 10),
-        # see the zone at the top of this file. Over the limit: 429.
-        limit_req zone=rb_auth burst=10 nodelay;
+    # Collection import: up to 2 MB of CSV text (app/services/
+    # collection_import.py MAX_BYTES) inside a JSON string, whose escapes
+    # (\" and \n) add up to about half again.
+    location = /riftbound/api/v1/collection/import/preview {
+        client_max_body_size 3m;
+        proxy_pass http://riftbound_app;
+    }
+
+    # Deck text import (preview and import): up to 64 KB of text
+    # (app/schemas/validators.py DECK_TEXT_MAX_BYTES) inside a JSON string.
+    location ~ ^/riftbound/api/v1/decks/import(/preview)?$ {
+        client_max_body_size 128k;
+        proxy_pass http://riftbound_app;
+    }
+
+    # Admin requests that can pass 60 s (finding of F12-c,
+    # docs/requirements/F12/F12-c-deploy-script.md): the Riot bulk approve
+    # downloads one image per change (30 s timeout each, up to 500 ids), and
+    # the Cardmarket Auto-match preview / apply and the review list classify
+    # every unlinked product over the whole price history. Gunicorn must not
+    # cut them first: with sync workers RB_TIMEOUT must be 300 or more (the
+    # live unit uses gthread, where the timeout does not cut a request).
+    location ~ ^/riftbound/api/v1/admin/(riot/changes/bulk|cardmarket/auto-match/(preview|apply)|cardmarket/review)$ {
+        proxy_read_timeout 300s;
+        proxy_pass http://riftbound_app;
+    }
+
+    # The service worker: never cached by Nginx (here or by an http-level
+    # proxy_cache of another site); the app sends it with no-cache so every
+    # visit checks for a new version (PWA update toast).
+    location = /riftbound/app/sw.js {
+        proxy_cache off;
+        proxy_pass http://riftbound_app;
+    }
+
+    # Card and product images: served by the app from CARD_IMAGES_DIR /
+    # PRODUCT_IMAGES_DIR with `Cache-Control: public, max-age=604800`. Do not
+    # add `expires`, `add_header Cache-Control` or a root/alias here: the
+    # app's header is the one browsers must see, and Nginx has no access to
+    # the data folders. Avatars are NOT here: they are private
+    # (/riftbound/api/v1/users/<id>/avatar, signed-in users only).
+    location /riftbound/media/ {
+        proxy_pass http://riftbound_app;
+    }
+
+    # Everything else: /, the app, the API and the old URLs.
+    location / {
+        proxy_pass http://riftbound_app;
     }
 }

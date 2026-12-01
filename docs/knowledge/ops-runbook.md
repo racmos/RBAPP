@@ -6,6 +6,9 @@ read it before running anything here. Never print `.env`, the database URL or an
 
 There is no production yet (phase F12). Everything here is the development server.
 
+Going to production (the owner, step by step: DNS and certificate, firewall, `RB_ENV=production`, the Nginx
+template, backups, monitoring, CSP, the go-live checklist and the rollback of each step): `docs/production.md`.
+
 ## Working copies
 
 - The **deployed checkout** stays on `main`. Gunicorn runs from it, and `spa_bp` reads `frontend/dist`
@@ -430,7 +433,7 @@ test), never a silent loosening.
     "Banned in" filter and deck legality ignore it. A wrong date: run `add` again with the right
     `--since` (it updates the row); a cancelled ban: `bans remove`.
 - Nginx (public reverse proxy, TLS) runs on another host and is changed only by the owner. The template is
-  `docs/nginx_config`.
+  `docs/nginx_config` (production template, F12-f); install it with `docs/production.md`, step 4.
 
 ## Nightly backup (dev, 2026-11-03)
 

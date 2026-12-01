@@ -590,9 +590,11 @@ Public, never touches `session` or `current_user`, so no response carries `Set-C
 
 Production-shaped runtime: systemd unit `docs/riftbound.service` (`EnvironmentFile` outside the repo with at
 least `RB_ENV`, `SECRET_KEY`, `DATABASE_URL`), Gunicorn `--workers 3 run:app` binding all interfaces on
-port 8000 (firewall it so only the Nginx host reaches it), Nginx template `docs/nginx_config` (one upstream,
-two `proxy_pass` lines for `/` and `/riftbound/`, `Host`, `X-Forwarded-For`, `X-Forwarded-Proto` headers,
-must not strip `Referer`, `limit_req` zone for the auth POSTs). Order for an upgrade: back up the database, install requirements, `flask db upgrade`,
+port 8000 (firewall it so only the Nginx host reaches it; the live unit uses port 5000, F12-c), Nginx
+template `docs/nginx_config` (F12-f: one upstream `riftbound_app` on `<APP_HOST>:5000`, one `proxy_pass` per
+location, all to it; `Host`, `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` headers, must not
+strip `Referer`; per-location body sizes and the 300 s admin location; six `limit_req` zones; go-live steps
+in `docs/production.md`). Order for an upgrade: back up the database, install requirements, `flask db upgrade`,
 `flask db check`, build the frontend, restart. The dev server runs this stack; there is no production.
 
 ### 8.3 GitHub Actions (`.github/workflows/`)
