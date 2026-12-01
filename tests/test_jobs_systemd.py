@@ -36,7 +36,11 @@ UNITS = ['riftbound-jobs.service', 'riftbound-jobs.timer', 'riftbound-daily.serv
 
 
 def test_exactly_the_fourteen_templates_exist():
-    assert sorted(p.name for p in SYSTEMD.iterdir()) == sorted(UNITS)
+    assert sorted(p.name for p in SYSTEMD.iterdir() if p.is_file()) == sorted(UNITS)
+    # F12-c: the one sub-folder holds the go-live drop-in template of the live unit, nothing else
+    assert [p.name for p in SYSTEMD.iterdir() if p.is_dir()] == ['rbapp.service.d']
+    assert [p.name for p in (SYSTEMD / 'rbapp.service.d').iterdir()] == [
+        'production.conf.example']
 
 
 @pytest.mark.parametrize('name', [u for u in UNITS if u.endswith('.service')])

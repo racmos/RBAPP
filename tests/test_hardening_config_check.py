@@ -51,6 +51,8 @@ class TestOutput:
         assert 'OK   TOTP_ENCRYPTION_KEY' in lines
         assert 'OK   RB_BIND' in lines
         assert 'OK   RB_WORKERS' in lines
+        assert 'OK   RB_THREADS' in lines           # F12-c S4.3
+        assert 'OK   RB_TIMEOUT' in lines
         assert lines[-1] == 'Result: 0 FAIL, 0 WARN (RB_ENV=production)'
         for value in env.values():
             if value not in ('production', '3'):
@@ -110,6 +112,32 @@ class TestOutput:
         assert result.exit_code == 1
         assert ('FAIL DEBUG must be off in production (unset FLASK_DEBUG)'
                 in result.output.splitlines())
+
+    @pytest.mark.parametrize('name, value, message', [
+        ('RB_THREADS', '33', 'FAIL RB_THREADS must be an integer from 1 to 32'),
+        ('RB_TIMEOUT', '29', 'FAIL RB_TIMEOUT must be an integer from 30 to 600'),
+    ])
+    def test_threads_and_timeout_out_of_range(self, app, clean_env, name, value, message):
+        """F12-c S4.3: names only, never the value."""
+        _sound(clean_env, **{name: value})
+        result = _run(app)
+        assert result.exit_code == 1
+        lines = result.output.splitlines()
+        assert message in lines
+        assert lines[-1] == 'Result: 1 FAIL, 0 WARN (RB_ENV=production)'
+
+    @pytest.mark.parametrize('name', ['RB_THREADS', 'RB_TIMEOUT'])
+    def test_an_invalid_value_is_never_printed(self, app, clean_env, name):
+        _sound(clean_env, **{name: LEAK[:12]})
+        result = _run(app)
+        assert result.exit_code == 1
+        assert LEAK[:12] not in result.output
+
+    def test_threads_and_timeout_set(self, app, clean_env):
+        _sound(clean_env, RB_THREADS='4', RB_TIMEOUT='300')
+        result = _run(app)
+        assert result.exit_code == 0, result.output
+        assert {'OK   RB_THREADS', 'OK   RB_TIMEOUT'} <= set(result.output.splitlines())
 
     def test_rb_workers_out_of_range(self, app, clean_env):
         _sound(clean_env, RB_WORKERS='0')

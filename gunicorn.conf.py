@@ -1,7 +1,9 @@
-"""Gunicorn settings of Rift Manager (F12-a S1-S3, F12-R7, D-F12-17).
+"""Gunicorn settings of Rift Manager (F12-a S1-S3, F12-c S4, F12-R7, D-F12-17).
 
 Used by the systemd unit: `venv/bin/gunicorn -c gunicorn.conf.py` from the checkout.
-No secret lives here; the only variables read are RB_BIND and RB_WORKERS (`config.server_settings`).
+No secret lives here; the only variables read are RB_BIND, RB_WORKERS, RB_THREADS and RB_TIMEOUT
+(`config.server_settings`). The live unit (1 worker x 4 threads, port 5000) is
+RB_BIND=0.0.0.0:5000 RB_WORKERS=1 RB_THREADS=4 (RB_TIMEOUT=300 reproduces it exactly).
 """
 import os
 import sys
@@ -25,8 +27,19 @@ bind = _server['bind']
 # its own in-memory rate limits (D-F12-3): the Nginx zones are the global limit.
 workers = _server['workers']
 
-# A request longer than this is cut; long work runs on the job runner (F4-a).
-timeout = 60
+# RB_THREADS (F12-c), 1..32; unset or 1 = Gunicorn's sync worker (one request per worker).
+# More than 1 = the gthread worker: N requests at once in one process (shared memory and one
+# in-memory rate limiter per worker, D-F12-3).
+if (_server['threads'] or 1) > 1:
+    worker_class = 'gthread'
+    threads = _server['threads']
+else:
+    worker_class = 'sync'
+    threads = 1
+
+# RB_TIMEOUT (F12-c), 30..600, default 60. With the sync worker a request longer than this is cut;
+# with gthread it only detects a hung worker process. Long work runs on the job runner (F4-a).
+timeout = _server['timeout']
 graceful_timeout = 30
 
 # Recycle workers now and then (memory growth); the jitter avoids restarting all at once.

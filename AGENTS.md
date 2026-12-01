@@ -241,14 +241,17 @@ riftbound/
 │   ├── requirements/        # Phase specs (F<n>/README.md) and unit requirements for gentle-shell
 │   ├── migrations.md        # Migration runbook
 │   ├── nginx_config         # Nginx template
-│   ├── systemd/             # systemd templates: job runner timer (F4-a), daily load timers (F4-b)
+│   ├── systemd/             # systemd templates: job runner timer (F4-a), daily load timers (F4-b); rbapp.service.d/production.conf.example (go-live drop-in: EnvironmentFile= + gunicorn -c gunicorn.conf.py, F12-c)
 │   └── riftbound.service    # systemd unit
 ├── openspec/                # Spec-driven development artifacts (SDD)
 ├── .github/
 │   └── workflows/           # ci.yml, security.yml, release.yml
-├── config.py                # Settings from environment variables; check_settings / validate_settings (start-up checks), server_settings (RB_BIND / RB_WORKERS), check_environment (flask config check)
-├── gunicorn.conf.py         # Gunicorn settings (F12-a): wsgi:application, bind RB_BIND, workers RB_WORKERS or 2 x CPU + 1 capped by RAM, timeout 60, graceful 30, max_requests 1000 + jitter, no preload, access log off (the app logs), error log stderr
+├── config.py                # Settings from environment variables; check_settings / validate_settings (start-up checks), server_settings (RB_BIND / RB_WORKERS / RB_THREADS / RB_TIMEOUT), check_environment (flask config check)
+├── gunicorn.conf.py         # Gunicorn settings (F12-a): wsgi:application, bind RB_BIND, workers RB_WORKERS or 2 x CPU + 1 capped by RAM, RB_THREADS > 1 = gthread (F12-c), timeout RB_TIMEOUT or 60 (F12-c), graceful 30, max_requests 1000 + jitter, no preload, access log off (the app logs), error log stderr
 ├── run.py                   # Local entry point (python run.py)
+├── scripts/
+│   ├── db_backup.py         # Nightly pg_dump of schema riftbound into ~/backups/rbapp (riftbound-backup.timer); never prints DATABASE_URL
+│   └── deploy.py            # F12-c: deploy origin/main into the deployed checkout; dry run by default, --apply runs preflight, config check, backup (migrations), pull, pip, db upgrade/check, frontend build, restart only when needed, smoke checks; stdlib only, one injectable runner; prints the rollback, never runs it
 ├── wsgi.py                  # WSGI entry point
 ├── pytest.ini
 ├── requirements.txt
@@ -271,6 +274,8 @@ Settings come only from environment variables (`config.py`). A git-ignored `.env
 | `CARD_IMAGES_DIR` | Absolute path of the card images data directory (`ogn/`, `ogs/`, ...); unset = `<project>/data/card-images` (git-ignored); a relative path stops the app with `ConfigError`. Card images live in `CARD_IMAGES_DIR`, never in git (M-d) |
 | `RB_BIND` | Gunicorn bind, read only by `gunicorn.conf.py` (F12-a): `HOST:PORT` or `unix:/absolute/path`; unset = `127.0.0.1:8000`. The dev host's Nginx is on another machine: it needs `0.0.0.0:8000` (firewalled to the proxy) |
 | `RB_WORKERS` | Gunicorn workers, read only by `gunicorn.conf.py` (F12-a): 1..64; unset = 2 x CPU + 1 capped by half the RAM at 150 MB per worker (D-F12-17) |
+| `RB_THREADS` | Gunicorn threads per worker, read only by `gunicorn.conf.py` (F12-c): 1..32; unset or 1 = sync worker (F12-a behaviour); 2..32 = `worker_class gthread`. The live unit is `RB_WORKERS=1 RB_THREADS=4 RB_BIND=0.0.0.0:5000` |
+| `RB_TIMEOUT` | Gunicorn timeout in seconds, read only by `gunicorn.conf.py` (F12-c): 30..600; unset = 60 (the live unit keeps 300; with gthread it only detects a hung worker) |
 
 The rest (cookies, kill switches, lockout, captcha, proxy hops) is documented in `.env.example`. Never commit real values and never write a credential, IP address or hostname into code or docs.
 
@@ -473,8 +478,9 @@ python run.py                    # http://127.0.0.1:5000/riftbound (loopback, de
 Production (systemd unit in `docs/riftbound.service`, Nginx template in `docs/nginx_config`):
 ```bash
 flask config check                 # before every restart: exit 1 = the app would not start (F12-a)
-gunicorn -c gunicorn.conf.py       # settings in gunicorn.conf.py; bind RB_BIND, workers RB_WORKERS
+gunicorn -c gunicorn.conf.py       # settings in gunicorn.conf.py; bind RB_BIND, workers RB_WORKERS, threads RB_THREADS, timeout RB_TIMEOUT
 ```
+Deploy a merge with `venv/bin/python scripts/deploy.py --url <URL> --sudo --allow-modified .atl/skill-registry.md` (dry run: the plan), then the same with `--apply` (F12-c, `docs/knowledge/ops-runbook.md` → "Deploy script (F12-c)"). The switch of the live unit to `RB_ENV=production` with an environment file is the owner's runbook "Go-live switch to RB_ENV=production".
 With `RB_BIND=0.0.0.0:8000` (Nginx on another host) firewall port 8000 so only the Nginx host reaches it. Logs (F12-a): one access line per request on stdout and the app's lines on stderr, both `<UTC time> <LEVEL> request_id=<id> ...`; every response carries `X-Request-ID`. ProxyFix trusts exactly one proxy hop (`PROXY_FIX_X_*=1`); the proxy must send `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`, and must not strip `Referer` (the CSRF check needs it over HTTPS).
 
 Background jobs (table `rbjobs`): `riftbound-jobs.timer` starts `flask jobs run-pending` every minute under `flock -n`; kinds: `heartbeat` (diagnostic), `daily_prices` (daily Cardmarket load at 06:30 Europe/Madrid, retried at 08:00 with `--unless-succeeded-today` when it did not succeed), `value_snapshot` (daily collection value per user in `rbvaluesnaps`) and `products_refresh` (product catalog in `rbproducts`; both queued by `daily_prices` as its last steps on success) and `price_alerts` (daily wishlist price alerts, F4-g-2: allowed by migration `0027_jobs_price_alerts`, no timer: queued by `daily_prices` after `products_refresh`; `flask jobs enqueue price_alerts` by hand) and `riot_sync` (gallery sync: `riftbound-riot-sync-am.timer` at 08:00 and `-pm.timer` at 14:00 Europe/Madrid queue `trigger=schedule` + `slot`; exit 1 when a sync is active is the normal skip via `SuccessExitStatus=1`) and `sessions_purge` (deletes ended server-side sessions, F9-a: `riftbound-sessions-purge.timer` at 04:15 Europe/Madrid queues it with `--unless-succeeded-today`) (templates in `docs/systemd/`, install and rollback in `docs/knowledge/ops-runbook.md` → "Scheduled jobs").
