@@ -42,6 +42,12 @@ HTML responses (`text/html`) also carry `X-Frame-Options: SAMEORIGIN` and
 `Content-Security-Policy: frame-ancestors 'self'`. A header the view already set is never
 overwritten (e.g. the avatar's own `nosniff`). JSON responses get no CSP.
 
+With `SPA_CSP=enforce` (F12-b) the app document (`/riftbound/app/` and every route that falls back to
+`index.html`) and the inline error pages carry the full policy instead, as
+`Content-Security-Policy` (it includes `frame-ancestors 'self'`, so there is never a second one); in the
+default `report-only` mode the app document carries it as `Content-Security-Policy-Report-Only`. The
+policy text and the modes: `docs/frontend.md` → "Content Security Policy".
+
 ## API v1 reference
 
 Public endpoints under `/riftbound/api/v1/` (auth and preferences live in

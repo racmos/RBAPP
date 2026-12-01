@@ -47,32 +47,48 @@ sends) and a minimal inline HTML page otherwise.
 
 ## Content Security Policy
 
-Every response that serves `index.html` (`/riftbound/app/`, `/riftbound/app/index.html` and
-every extension-less path that falls back to it) carries this header, byte for byte:
+One policy (`app/security.py::APP_CSP_POLICY`, written in F1-g and unchanged by F12-b), byte for byte:
 
 ```
-Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'
 ```
 
-Nothing else gets a CSP: not `assets/*`, `sw.js`, `manifest.webmanifest`, the icons, the 404
-for a missing file or the 503 without a build, and no response carries an enforcing
-`Content-Security-Policy`. The API is untouched.
+It allows nothing external (no other host, no CDN, no third-party font or script, no `'unsafe-eval'`).
+Inline styles are allowed (the `<style>` of `index.html`, the ALTCHA widget's injected `<style>`, React
+`style` attributes, the inline error pages); `data:` / `blob:` images (inlined Vite assets, the 2FA QR
+code, upload previews) and the ALTCHA worker (`blob:`, `data:` fallback) are allowed. `SPA_CSP` decides
+where it goes (`app/security.py::apply_document_csp` is the one place that sets it):
 
-- **Why report-only.** The browser evaluates the policy and reports what it would block, but blocks
-  nothing. We learn what an enforcing policy would break (inline styles, `data:`/`blob:` images,
-  the ALTCHA worker) before F12 turns it on, without any risk for users.
-- **Reading violations.** Open the app with the browser console visible and use it. Each violation
-  is a console line that starts with `[Report Only]` and names the directive and the blocked URL.
-  There is no `report-uri` / `report-to` endpoint: collect the lines by hand.
-- **Turning it off.** `SPA_CSP=off` in the environment and restart: no CSP header at all.
-  `SPA_CSP` accepts `report-only` (the default when unset) and `off`; any other value stops the
-  app at start with `ConfigError` ("SPA_CSP must be report-only or off"), in every environment,
-  exactly like an invalid true/false switch.
-- **Moving to enforcing (planned for F12).** 1) Collect the `[Report Only]` lines from every screen
-  (sign-in, register with the captcha, shell, settings, install dialog). 2) Fix the code or adjust
-  the policy until the console is clean. 3) Switch the header name to
-  `Content-Security-Policy` (keep the report-only header for a new stricter draft if needed),
-  with a test that pins the new header, and keep `SPA_CSP=off` as the rollback.
+| `SPA_CSP` | App document (`/riftbound/app/`, `index.html`, every client route) | Inline error pages (404, 429, 503 without a build, ...) |
+|---|---|---|
+| `report-only` (default, unset) | `Content-Security-Policy-Report-Only: <policy>` | no policy |
+| `enforce` (F12-b) | `Content-Security-Policy: <policy>` | `Content-Security-Policy: <policy>` |
+| `off` | no policy | no policy |
+
+Every HTML response that does not carry the enforcing policy (redirects, and every page in `report-only` /
+`off`) still gets `Content-Security-Policy: frame-ancestors 'self'` from the F12-a security headers; the
+enforcing policy already contains `frame-ancestors 'self'`, so a response never carries two
+`Content-Security-Policy` headers. Nothing else gets a CSP: not `assets/*`, `sw.js`, `workbox-*.js`,
+`manifest.webmanifest`, the icons, the media files or the API. Any other `SPA_CSP` value stops the app at
+start with `ConfigError` ("SPA_CSP must be report-only, enforce or off"), in every environment.
+
+- **Report-only (the default).** The browser evaluates the policy and reports what it would block, but
+  blocks nothing. Each violation is a console line that starts with `[Report Only]` and names the
+  directive and the blocked URL.
+- **Enforcing.** The browser blocks what the policy does not allow; each block is a console error
+  "Refused to load / execute / apply ... because it violates the following Content Security Policy
+  directive". Switch, check and roll back: `docs/knowledge/ops-runbook.md` → "Content Security Policy
+  enforcing (F12-b)".
+- **No report endpoint** (D-F12-14): no `report-uri` / `report-to`; violations are read in the browser
+  console or by a headless scan of the routes listed in the runbook.
+- **Turning it off.** `SPA_CSP=off` and restart: only the `frame-ancestors 'self'` header remains.
+- **Rules for frontend code** (they keep the app working under `enforce`): no inline `<script>` and no
+  inline event handler (`onclick=`...) in `index.html` (guarded by `tests/test_csp_enforce.py`), the
+  service worker registered from a module (`injectRegister: false`), no `eval` / `new Function`, no asset,
+  font, image or API call from another origin, no `<base>`. A new third-party script, font or image host
+  would be blocked under `enforce`: it needs a policy change in `app/security.py` with its test and a line
+  in the F12-b requirement, never a silent loosening. The F12-b review of what the app loads is the
+  findings table of `docs/requirements/F12/F12-b-csp-enforce.md` (S5).
 
 ## Deploy
 

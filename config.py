@@ -46,8 +46,9 @@ CARDMARKET_ALLOWED_HOSTS = ('downloads.s3.cardmarket.com',)
 
 CAPTCHA_PROVIDERS = ('none', 'altcha')
 
-# Content-Security-Policy mode of the app document (F1 unit g). Overridden by SPA_CSP.
-SPA_CSP_MODES = ('report-only', 'off')
+# Content-Security-Policy mode of the app document and the inline error pages (F1 unit g,
+# F12-b). The first one is the default. Overridden by SPA_CSP.
+SPA_CSP_MODES = ('report-only', 'enforce', 'off')
 
 # Where the Vite build lives (HOST-1). Overridden by FRONTEND_DIST.
 DEFAULT_FRONTEND_DIST = str(Path(__file__).resolve().parent / 'frontend' / 'dist')
@@ -113,14 +114,14 @@ def _bool_setting(environ: Mapping[str, str], name: str, default: bool) -> bool:
 
 
 def _spa_csp_setting(environ: Mapping[str, str]) -> str:
-    """SPA_CSP: report-only (default) or off. Parsed on every load like the
+    """SPA_CSP: report-only (default), enforce (F12-b) or off. Parsed on every load like the
     true/false switches, so a bad value stops the app in every environment."""
     text = (environ.get('SPA_CSP') or '').strip().lower()
     if not text:
         return SPA_CSP_MODES[0]
     if text in SPA_CSP_MODES:
         return text
-    raise ConfigError('SPA_CSP must be report-only or off')
+    raise ConfigError('SPA_CSP must be report-only, enforce or off')
 
 
 def _images_dir_setting(environ: Mapping[str, str], name: str, default: str) -> str:

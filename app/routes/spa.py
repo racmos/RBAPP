@@ -16,6 +16,9 @@ point the app at a temporary dist. No dist, or a dist without index.html, is a
 503 (HOST-5): the app still starts and every other route works.
 
 Errors are a minimal inline page of their own, without a session cookie (R11, D5).
+
+Content Security Policy (F1-g, F12-b): index.html and the inline error page get the app's policy
+through `app.security.apply_document_csp` (report-only, enforcing or none, per `SPA_CSP`).
 """
 import os
 import re
@@ -26,6 +29,7 @@ from flask import Blueprint, current_app, make_response, send_from_directory
 from werkzeug.security import safe_join
 
 from app.errors import json_error, wants_json
+from app.security import apply_document_csp
 
 spa_bp = Blueprint('spa', __name__, url_prefix='/riftbound/app')
 
@@ -44,14 +48,6 @@ SPA_MIMETYPES = {
     '.js': 'text/javascript',
     '.svg': 'image/svg+xml',
 }
-
-# Report-only policy of the app document (F1 unit g). It blocks nothing: the
-# browser console lists what an enforcing policy would break (F12).
-CSP_HEADER = 'Content-Security-Policy-Report-Only'
-CSP_REPORT_ONLY = ("default-src 'self'; script-src 'self'; "
-                   "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-                   "font-src 'self'; worker-src 'self' blob: data:; connect-src 'self'; "
-                   "frame-ancestors 'self'; base-uri 'self'")
 
 CACHE_IMMUTABLE = 'public, max-age=31536000, immutable'
 CACHE_REVALIDATE = 'no-cache'
@@ -90,6 +86,7 @@ def _spa_error(status: int, message: str):
         body = _ERROR_PAGE.format(status=status, name=name, message=escape(message))
         response = make_response(body, status)
         response.content_type = 'text/html; charset=utf-8'
+        apply_document_csp(response, app_document=False)  # enforcing only (F12-b S3)
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -117,11 +114,8 @@ def _serve(path: str):
 
 
 def _send_document(dist: Path):
-    """index.html, the only response that gets the CSP (SPA_CSP=off drops it)."""
-    response = _send(dist, 'index.html')
-    if current_app.config.get('SPA_CSP', 'report-only') == 'report-only':
-        response.headers[CSP_HEADER] = CSP_REPORT_ONLY
-    return response
+    """index.html with the app's policy: report-only (default), enforcing or none (`SPA_CSP`)."""
+    return apply_document_csp(_send(dist, 'index.html'), app_document=True)
 
 
 @spa_bp.after_request

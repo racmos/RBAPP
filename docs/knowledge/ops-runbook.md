@@ -84,7 +84,8 @@ invalid (or missing in production), `ALTCHA_HMAC_KEY` set but a placeholder or s
 (production; unset is fine), `RB_BIND` / `RB_WORKERS` invalid. WARN = `RB_ENV` not set (production
 assumed), `SESSION_COOKIE_SECURE` / `REMEMBER_COOKIE_SECURE` off in production, a kill switch off
 (`WTF_CSRF_ENABLED`, `RATELIMIT_ENABLED`, `CAPTCHA_PROVIDER=none`), a `PROXY_FIX_X_*` other than 1 in
-production, `SPA_CSP=off` in production. A typical production environment of the dev server today
+production, `SPA_CSP=off` in production (`report-only`, the default, and `enforce` are `OK   SPA_CSP`,
+F12-b). A typical production environment of the dev server today
 (`RB_ENV` unset) prints only `WARN RB_ENV is not set: production assumed` and exits 0.
 
 ## Gunicorn configuration file (F12-a)
@@ -149,6 +150,67 @@ Proxy follow-up (owner, other host; can wait for F12-f): the app now sets `X-Con
 the `add_header X-Frame-Options` and `add_header X-Content-Type-Options` lines from the live proxy;
 until then browsers get the same value twice (harmless). Optional: `proxy_set_header X-Request-ID
 $request_id;` so Nginx and app log lines share the id.
+
+## Content Security Policy enforcing (F12-b)
+
+The app's policy (text in `docs/frontend.md` → "Content Security Policy") is sent as
+`Content-Security-Policy-Report-Only` on the app document by default (`SPA_CSP` unset or `report-only`):
+it blocks nothing. `SPA_CSP=enforce` sends the same policy as `Content-Security-Policy` on the app
+document and on the inline error pages, and the browser blocks what it does not allow. Deploying F12-b
+changes nothing on its own (the default stays `report-only`); enforcing is this separate owner step, after
+a clean report-only scan. There is no CSP report endpoint (D-F12-14): violations are read in the browser.
+
+Flip to enforcing (owner):
+
+1. Scan in report-only first (the routes below): every page loads with **no** `[Report Only]` console line.
+2. Add `SPA_CSP=enforce` to the service environment (on the dev host today the settings come from the
+   deployed checkout's `.env`, see "Gunicorn configuration file (F12-a)"; with an `EnvironmentFile=` it is
+   that file). Never commit it.
+3. `flask config check` with that environment (command in "Configuration check (F12-a)"): no `FAIL`,
+   and `OK   SPA_CSP` when `RB_ENV=production`. A typo (e.g. `enforced`) is
+   `FAIL SPA_CSP must be report-only, enforce or off`: the app would not start; fix it before restarting.
+4. Restart the service (command in `ops.local.md`).
+5. Check the headers:
+   - `curl -sI <URL>/riftbound/app/` → `Content-Security-Policy: default-src 'self'; script-src 'self'; ...
+     frame-ancestors 'self'; base-uri 'self'` (exactly one `Content-Security-Policy` line) and **no**
+     `Content-Security-Policy-Report-Only`.
+   - `curl -sI -H 'Accept: text/html' <URL>/riftbound/nope` → 404 with the same full policy.
+   - `curl -sI <URL>/riftbound/app/assets/<any asset>` and `<URL>/riftbound/api/v1/health` → no CSP header.
+6. Scan the routes below with the policy enforced: no console error that starts with "Refused to"
+   (`Refused to load`, `Refused to execute`, `Refused to apply`, `Refused to create a worker`, `Refused to
+   connect`) and every page works (sign in, register with the captcha solving, images, fonts, the install
+   prompt and the update toast of the service worker).
+
+How to read violations:
+
+- Browser: open DevTools → Console (preserve log on), visit each route, sign in / out. Report-only lines
+  start with `[Report Only]`; enforced blocks are errors "Refused to ... because it violates the following
+  Content Security Policy directive: ...". Copy the directive and the blocked URL.
+- Headless (Playwright or any Chromium driver): collect the page's `console` messages of type `error` /
+  `warning` containing `Content Security Policy` (and the `securitypolicyviolation` DOM events if the
+  driver can add a listener before the page scripts run), per route, at a desktop (1280 px) and a phone
+  (390 px) width, signed out for the public pages and signed in as an admin for the rest. Zero lines =
+  clean. Never point the scan at a page outside the app's own host.
+
+Routes to visit (base `<URL>/riftbound/app`; `:id`, `:set/:card` = any real one):
+
+- Signed out: `/login`, `/register` (wait until the captcha says verified: it runs the ALTCHA worker),
+  `/login/2fa` (reached from the sign-in of an account with 2FA), a shared deck link `/d/<slug>` when one
+  exists, a missing file `/assets/missing.js` (inline error page) and `<URL>/riftbound/nope` (404 page).
+- Signed in: `/` (home), `/cards`, a card detail `/cards/:set/:card`, `/products`, a product
+  `/products/:id`, `/collection`, `/collection/import`, `/collection/wishlists`,
+  `/collection/wishlists/alerts`, `/locations`, `/decks`, a deck `/decks/:id` (the List, Stats and
+  Collection tabs, a card zoom), `/account/profile` (open the avatar picker preview), `/account/security`
+  (start the two-factor set-up to show the QR code, then cancel), `/account/api`, `/account/interface`.
+- Admin: `/admin`, `/admin/sets`, `/admin/cards`, `/admin/products`, `/admin/images`, `/admin/cardmarket`,
+  `/admin/cardmarket/matching` (every tab), `/admin/riot`, `/admin/riot/changes`, `/admin/audit`.
+- The installed app (PWA) once: open it, accept the "New version available." toast after a deploy.
+
+Roll back (owner): remove the `SPA_CSP=enforce` line (back to the `report-only` default) and restart; no
+build, no migration. `SPA_CSP=off` drops the policy entirely (only `frame-ancestors 'self'` remains) and is
+the kill switch if even report-only must go. Then report the blocked directive and URL to the planner: the
+fix is in the code or, with a written reason, in the policy (`app/security.py::APP_CSP_POLICY` and its
+test), never a silent loosening.
 
 ## Service operations
 
