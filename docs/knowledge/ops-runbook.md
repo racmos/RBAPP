@@ -25,6 +25,9 @@ There is no production yet (phase F12). Everything here is the development serve
 
 ## Deploy after a merge
 
+From F12-c the deploy is `scripts/deploy.py` ("Deploy script (F12-c)" below): it runs exactly these steps,
+in this order, only those the change needs. The manual steps stay here as the reference and the fallback.
+
 1. `cd <deployed checkout> && git pull --ff-only` (untracked owner files such as `.agents/`, `.claude/`,
    `skills-lock.json` or a modified `.atl/skill-registry.md` are expected: leave them alone).
 2. See what changed: `git diff --stat ORIG_HEAD HEAD -- requirements.txt migrations/ frontend/ app/ config.py`.
@@ -45,6 +48,105 @@ There is no production yet (phase F12). Everything here is the development serve
    - the live checks listed in the unit's requirement
 8. Report to the owner: what was deployed (commit), migration head, checks run and their result, and the
    manual checks left for them.
+
+## Deploy script (F12-c)
+
+`scripts/deploy.py` deploys `origin/main` into the deployed checkout (the repository the script lives in).
+Python standard library only; run it with the checkout's venv, as the user that owns the checkout (never
+root). **Dry run by default**: without `--apply` it runs `git fetch origin` and read-only git commands, prints
+the plan and exits 0. It never commits, pushes, resets or stashes, never reads or edits `.env`, never prints
+`DATABASE_URL` or a secret, never deletes a backup, never downgrades the database and never runs the rollback
+(it prints it).
+
+```bash
+cd <deployed checkout>
+venv/bin/python scripts/deploy.py --url <URL> --sudo --allow-modified .atl/skill-registry.md           # plan
+venv/bin/python scripts/deploy.py --url <URL> --sudo --allow-modified .atl/skill-registry.md --apply   # deploy
+```
+
+Dry-run output (a backend + frontend change, no migration):
+
+```
+Deploy plan (dry run: nothing changes; add --apply to deploy)
+Checkout:  <deployed checkout>
+Service:   rbapp.service
+URL:       <URL>
+Current:   1111111 on main
+Target:    2222222 (origin/main)
+Commits:   2
+  2222222 feat(x): second
+  1a1a1a1 docs: first
+Changed paths: 3
+  app/api/v1/meta.py
+  docs/knowledge/state.md
+  frontend/src/main.tsx
+migrations/versions changed: no
+requirements.txt changed: no
+frontend/ changed: yes (package-lock.json: no)
+Migration head: 0033_product_kinds -> 0033_product_kinds
+Allowed modified paths: .atl/skill-registry.md
+Steps with --apply:
+  1. preflight: clean tree, on main, fast-forward, no queued or running job, not root
+  2. flask config check
+  3. backup: skipped (no migration; --backup forces one)
+  4. git pull --ff-only origin main
+  5. pip install: skipped (requirements.txt unchanged)
+  6. flask db upgrade + flask db check: skipped (no migration)
+  7. frontend: npm ci skipped (package-lock.json unchanged); npm run build; npm run check:dist
+  8. restart rbapp.service (backend changed)
+  9. smoke checks: health 200, /riftbound/app/ 200, anonymous admin API 401, headers, journal
+```
+
+A dry run also lists `Would stop: <reason>` lines (dirty tree, wrong branch, local commits, root) before the
+steps, and `Already at origin/main (<sha>): nothing to deploy.` when there is nothing new.
+
+Options (each also from an environment variable of the shell that runs it; none is an app setting):
+
+| Option | Meaning |
+|---|---|
+| `--apply` | Deploy. Without it: the plan only. |
+| `--url URL` / `RB_URL` | Base URL of the smoke checks (`http://` or `https://`). Required with `--apply` unless `--no-smoke`. |
+| `--service NAME` / `RB_SERVICE` | systemd service, default `rbapp.service`. |
+| `--sudo` | `sudo systemctl restart` and `sudo journalctl` (needed on the dev host). |
+| `--allow-modified PATH` | A tracked file that may stay modified (exact path, repeatable). The live checkout needs `.atl/skill-registry.md` (modified by tooling). It still stops the deploy when the incoming commits change that file. Untracked files never block. |
+| `--backup` | Take a backup even without a migration. |
+| `--backup-dir DIR` / `RB_BACKUP_DIR` | Backups folder, default `~/backups/rbapp`. |
+| `--restart` | Restart even when no backend file changed. |
+| `--env-file FILE` / `RB_ENV_FILE` | After the go-live: the service environment file, given to the `flask`, `pip` and `db_backup.py` commands (with `FLASK_SKIP_DOTENV=1`), so they see what Gunicorn sees. The user running the script must be able to read it. Its values are never printed (redacted from any command output). |
+| `--skip-config-check` | Skip `flask config check` (prints a `WARNING:` line). Only when the check itself is broken. |
+| `--no-smoke` | Skip the smoke checks (prints a `WARNING:` line); check by hand ("Deploy after a merge", step 7). |
+
+What `--apply` does, stopping at the first failure (`FAILED: <reason>`, exit 1):
+
+1. **Preflight**: not root; on `main`; no modified or staged tracked file except the allowed ones;
+   `origin/main` is a fast-forward of `HEAD`; no `queued` / `running` job in `flask jobs list`.
+2. **`flask config check`** must exit 0 (printed, names only). It runs again after the pull, before a
+   restart, so the new code's checks decide.
+3. **Backup** only when `migrations/versions/` changed (or `--backup`): `scripts/db_backup.py --keep-days 0`
+   into a temporary folder inside the backups folder, moved to
+   `<backups folder>/riftbound_pre_<new short sha>_<YYYYmmdd_HHMMSS>.dump` (mode 600, checked non-empty).
+4. **`git pull --ff-only origin main`**.
+5. **`pip install -r requirements.txt`** only when it changed.
+6. **`flask db upgrade` + `flask db check`** only when migrations changed.
+7. **Frontend** only when `frontend/` changed: `npm ci` only when `frontend/package-lock.json` changed, then
+   `npm run build` and `npm run check:dist` (the build empties `dist`: the app answers 503 for a few seconds).
+8. **Restart** only when `app/`, `migrations/`, `requirements.txt`, `config.py`, `wsgi.py`, `run.py` or
+   `gunicorn.conf.py` changed, or `--restart`. A **frontend-only** deploy needs no restart (Flask serves the
+   new build on the next request) and a **docs-only** deploy neither; the script says so
+   (`Restart: not needed (...)`).
+9. **Smoke checks**: `GET /riftbound/api/v1/health` 200 (after a restart polled up to 20 x 3 s),
+   `GET /riftbound/app/` 200 with `X-Request-ID`, `X-Content-Type-Options`, `Referrer-Policy`, anonymous
+   `GET /riftbound/api/v1/admin/overview` 401, and no `Traceback` in `journalctl -u <service>` since the
+   restart (or since the deploy started).
+10. **Summary**: previous and new commit, backup, restart, smoke result, and the rollback commands (printed,
+    never run): `git -C <checkout> reset --hard <previous>`, then `pip install` / the frontend build / the
+    restart when the deploy needed them. When migrations ran, the downgrade (`flask db downgrade <previous
+    head>`) must come **before** the reset (the revision files leave with it) and only with the owner's
+    go-ahead; restoring the backup is the owner's call.
+
+A failure before the pull prints `Nothing was changed on the checkout.`; after it, the rollback block.
+Report to the owner as before ("Deploy after a merge", step 8): the summary covers commit, migration head
+(dry run), checks and their result.
 
 ## Rollback
 
@@ -81,7 +183,7 @@ checkout's `.env` instead: `cd <deployed checkout> && venv/bin/flask config chec
 What it checks (F12-a S12-S13): FAIL = `RB_ENV` not valid, a setting that cannot be parsed, `SECRET_KEY`
 missing/placeholder/short, `DATABASE_URL` missing, `FLASK_DEBUG` on in production, `TOTP_ENCRYPTION_KEY`
 invalid (or missing in production), `ALTCHA_HMAC_KEY` set but a placeholder or shorter than 32 characters
-(production; unset is fine), `RB_BIND` / `RB_WORKERS` invalid. WARN = `RB_ENV` not set (production
+(production; unset is fine), `RB_BIND` / `RB_WORKERS` / `RB_THREADS` / `RB_TIMEOUT` invalid (F12-c). WARN = `RB_ENV` not set (production
 assumed), `SESSION_COOKIE_SECURE` / `REMEMBER_COOKIE_SECURE` off in production, a kill switch off
 (`WTF_CSRF_ENABLED`, `RATELIMIT_ENABLED`, `CAPTCHA_PROVIDER=none`), a `PROXY_FIX_X_*` other than 1 in
 production, `SPA_CSP=off` in production (`report-only`, the default, and `enforce` are `OK   SPA_CSP`,
@@ -93,9 +195,18 @@ F12-b). A typical production environment of the dev server today
 `gunicorn.conf.py` (repo root) holds the server settings: `wsgi:application`, `timeout 60`,
 `graceful_timeout 30`, `max_requests 1000` + jitter 100, `preload_app` off, Gunicorn access log off (the
 app writes one access line per request to stdout, `request_id=... method=... path=... status=...
-duration_ms=...`, never a query string), error log to stderr. Two variables of the service environment:
-`RB_BIND` (default `127.0.0.1:8000`) and `RB_WORKERS` (default 2 x CPU + 1 capped by half the RAM at
-150 MB per worker: 5 on a 2-CPU host with 8 GB). Template: `docs/riftbound.service`.
+duration_ms=...`, never a query string), error log to stderr. Four variables of the service environment:
+`RB_BIND` (default `127.0.0.1:8000`), `RB_WORKERS` (default 2 x CPU + 1 capped by half the RAM at
+150 MB per worker: 5 on a 2-CPU host with 8 GB), and since F12-c `RB_THREADS` (empty or 1 = the sync
+worker, as in F12-a; 2-32 = `worker_class gthread` with that many threads per worker) and `RB_TIMEOUT`
+(30-600 s, default 60). Template: `docs/riftbound.service`.
+
+The live unit maps to `RB_BIND=0.0.0.0:5000 RB_WORKERS=1 RB_THREADS=4`, plus `RB_TIMEOUT=300` to reproduce
+it exactly. With `gthread` the timeout only detects a hung worker process, it does not cut a long request
+(it does with the sync worker). Requests that can run long today (finding of F12-c,
+`docs/requirements/F12/F12-c-deploy-script.md`): the Riot bulk approve with image downloads and the
+Cardmarket Auto-match preview / apply / review; measure them in the access lines (`duration_ms=`) before
+lowering `RB_TIMEOUT`.
 
 **Live host today (2026-11-30, read from the server, nothing changed by F12-a):** the unit is
 `/etc/systemd/system/rbapp.service` plus the drop-in `/etc/systemd/system/rbapp.service.d/gunicorn.conf`
@@ -103,12 +214,12 @@ duration_ms=...`, never a query string), error log to stderr. Two variables of t
 `gunicorn --workers 1 --threads 4 --timeout 300 --bind 0.0.0.0:5000 --access-logfile - --error-logfile - run:app`
 (**port 5000**, not 8000; one worker with four threads; `timeout 300` from the time the Riot scraper and the
 Cardmarket load ran inside the request, both are queued jobs now). The unit has no `EnvironmentFile=`: the
-settings come from the checkout's `.env` with `RB_ENV=development`. The new `gunicorn.conf.py` has no thread
-setting, so **do not switch this unit to it yet**: five synchronous workers instead of one worker with four
-threads changes memory use and dilutes the in-memory rate limiter (D-F12-3), and one synchronous worker would
-serialize requests. The switch belongs to the go-live unit (F12-c/F12-j) after `RB_THREADS` (or an explicit
-decision) and after `RB_ENV=production` with the settings in an `EnvironmentFile=` (in production the app does
-not read `.env`). The steps below describe the target; use port 5000 and the drop-in on this host.
+settings come from the checkout's `.env` with `RB_ENV=development`. Without `RB_WORKERS=1 RB_THREADS=4`,
+`gunicorn.conf.py` would start five synchronous workers instead of one worker with four threads (memory use,
+in-memory rate limiter diluted, D-F12-3). `RB_THREADS` exists since F12-c; the switch of this unit is done
+together with `RB_ENV=production` and the `EnvironmentFile=`: follow "Go-live switch to RB_ENV=production"
+below (in production the app does not read `.env`). The generic steps below describe the same target for a
+unit edited in place.
 
 Switching the live unit (owner, at go-live, not before; nothing here is applied by an agent):
 
@@ -117,18 +228,20 @@ Switching the live unit (owner, at go-live, not before; nothing here is applied 
    - `RB_BIND=0.0.0.0:5000` — Nginx runs on another host, so keep today's bind (port 5000 stays
      firewalled to the Nginx host). Without it Gunicorn would listen on `127.0.0.1` only and the proxy
      would get 502.
-   - `RB_WORKERS=1` to keep today's worker count (otherwise 5 on this host; see the note on threads above).
+   - `RB_WORKERS=1` and `RB_THREADS=4` to keep today's one worker with four threads (otherwise 5 sync
+     workers on this host), and `RB_TIMEOUT=300` to keep today's timeout (F12-c).
 3. `flask config check` with that environment (command above): no `FAIL`, and `OK   RB_BIND`,
-   `OK   RB_WORKERS`.
+   `OK   RB_WORKERS`, `OK   RB_THREADS`, `OK   RB_TIMEOUT`.
 4. Check that Gunicorn reads the file and loads the app with that environment:
    ```bash
    sudo systemd-run --quiet --pipe --wait --collect \
      -p User=<service user> -p WorkingDirectory=<deployed checkout> \
      -p EnvironmentFile=<service environment file> \
      <deployed checkout>/venv/bin/gunicorn -c gunicorn.conf.py --print-config \
-     | grep -E '^(bind|workers|timeout|graceful_timeout|preload_app|accesslog|errorlog|wsgi_app) '
+     | grep -E '^(bind|workers|worker_class|threads|timeout|graceful_timeout|preload_app|accesslog|errorlog|wsgi_app) '
    ```
-   Expect (names padded with spaces) `bind = ['0.0.0.0:5000']`, `workers = 3` (or 5), `timeout = 60`,
+   Expect (names padded with spaces) `bind = ['0.0.0.0:5000']`, `workers = 1`, `worker_class = gthread`,
+   `threads = 4`, `timeout = 300`,
    `graceful_timeout = 30`, `preload_app = False`, `accesslog = None`, `errorlog = -`,
    `wsgi_app = wsgi:application`, and exit 0 (`--print-config` also loads the app: a configuration
    error shows here, not at the restart).
@@ -150,6 +263,73 @@ Proxy follow-up (owner, other host; can wait for F12-f): the app now sets `X-Con
 the `add_header X-Frame-Options` and `add_header X-Content-Type-Options` lines from the live proxy;
 until then browsers get the same value twice (harmless). Optional: `proxy_set_header X-Request-ID
 $request_id;` so Nginx and app log lines share the id.
+
+## Go-live switch to RB_ENV=production
+
+Owner steps, in this order, on the dev host that becomes production (D-F12-6 option A). Nothing here is
+applied by an agent. Today the unit `rbapp.service` runs `gunicorn ... run:app` from the drop-in
+`rbapp.service.d/gunicorn.conf` and reads its settings from the checkout's `.env` (`RB_ENV=development`).
+After the switch it runs `gunicorn -c gunicorn.conf.py` with `RB_ENV=production` and an environment file;
+in production the app never reads `.env`. Template of the new drop-in:
+`docs/systemd/rbapp.service.d/production.conf.example`.
+
+1. **Deploy first** the commit that has F12-c (`RB_THREADS`, `RB_TIMEOUT`), with the deploy script.
+2. **List the names** the environment file needs (names only, no value is printed):
+   `cd <deployed checkout> && venv/bin/flask config check` prints one line per checked setting
+   (`RB_ENV`, `SECRET_KEY`, `DATABASE_URL`, `TOTP_ENCRYPTION_KEY`, `ALTCHA_HMAC_KEY` when set, the cookie,
+   kill-switch, proxy and `SPA_CSP` settings, `RB_BIND`, `RB_WORKERS`, `RB_THREADS`, `RB_TIMEOUT`). The
+   other names in `.env` (image folders, `FRONTEND_DIST`, limits, ...): list them yourself with
+   `cut -d= -f1 .env | grep -v '^#'` (names only). An agent never reads `.env`.
+3. **Create the environment file** (`sudoedit <service environment file>`; mode 640, owner root, group =
+   the service user) and copy the values from `.env` **yourself**, never through a chat or a ticket:
+   - every name of step 2, with `RB_ENV=production` instead of `development`;
+   - `TOTP_ENCRYPTION_KEY` exactly as in `.env` (a new key breaks every user's two-factor authentication);
+   - `SECRET_KEY`: the same value keeps everyone signed in; a new one (F12-R10) signs every user out once
+     (owner's choice);
+   - the Gunicorn settings of today's unit: `RB_BIND=0.0.0.0:5000`, `RB_WORKERS=1`, `RB_THREADS=4`,
+     `RB_TIMEOUT=300`;
+   - optionally `SPA_CSP=enforce` ("Content Security Policy enforcing (F12-b)"), or later.
+   Production defaults differ from development: cookies are `Secure` (the public URL is HTTPS) and the
+   start-up checks are strict (`SECRET_KEY` 32+ characters, `TOTP_ENCRYPTION_KEY` required).
+4. **Check the file** with the service's user, without `.env`:
+   ```bash
+   sudo systemd-run --quiet --pipe --wait --collect \
+     -p User=<service user> -p WorkingDirectory=<deployed checkout> \
+     -p EnvironmentFile=<service environment file> -E FLASK_SKIP_DOTENV=1 \
+     <deployed checkout>/venv/bin/flask --app wsgi config check
+   ```
+   It must end with `Result: 0 FAIL, ... (RB_ENV=production)` and exit 0. Read every `WARN` line. A `FAIL`:
+   fix the file and run it again; do not go on.
+5. **Check Gunicorn** with the same file: the `--print-config` command of "Gunicorn configuration file
+   (F12-a)" step 4; expect `bind = ['0.0.0.0:5000']`, `workers = 1`, `worker_class = gthread`,
+   `threads = 4`, `timeout = 300`, `wsgi_app = wsgi:application`, exit 0.
+6. **Install the drop-in**: keep the old one **outside** the drop-in folder (systemd reads every `*.conf`
+   there), then put the new one in place:
+   ```bash
+   sudo mv /etc/systemd/system/rbapp.service.d/gunicorn.conf <a safe folder>/rbapp-gunicorn.conf.pre-golive
+   sudoedit /etc/systemd/system/rbapp.service.d/production.conf   # content of production.conf.example, placeholders replaced
+   sudo systemctl daemon-reload
+   systemctl cat rbapp.service                                     # one ExecStart= (empty) + the gunicorn -c line, the EnvironmentFile=
+   ```
+7. **Restart**: `sudo systemctl restart rbapp.service`.
+8. **Verify**: `systemctl status rbapp.service` (one master, one worker); `curl -s -o /dev/null -w
+   '%{http_code}\n' <URL>/riftbound/api/v1/health` → 200; `<URL>/riftbound/app/` → 200 with
+   `X-Request-ID`, `Referrer-Policy`, `Permissions-Policy`; `<URL>/riftbound/api/v1/admin/overview`
+   anonymous → 401; sign in (password, then the 2FA code) and open the collection;
+   `journalctl -u rbapp.service --since '-5 min' --no-pager` shows `request_id=... status=200` lines and no
+   `Traceback`. Or run `venv/bin/python scripts/deploy.py --url <URL> --sudo --env-file <service environment
+   file> --allow-modified .atl/skill-registry.md --apply --restart` (nothing new to pull: it checks the
+   configuration, restarts and runs the smoke checks).
+9. **Timers and other `flask` commands**: the timer units (`riftbound-*.service`) and manual `flask`
+   commands keep reading `.env` as long as it exists (`RB_ENV=development` there). Do not delete or rename
+   `.env` until every timer unit has the same `EnvironmentFile=` (`systemctl cat riftbound-jobs.service`
+   etc.); from now on run the deploy script with `--env-file <service environment file>`. Note:
+   `scripts/db_backup.py` reads `DATABASE_URL` from `.env` first, then from the environment.
+10. **Rollback**: move the new drop-in out (`sudo mv /etc/systemd/system/rbapp.service.d/production.conf
+    <a safe folder>/`), put the old drop-in back
+    (`sudo mv <a safe folder>/rbapp-gunicorn.conf.pre-golive /etc/systemd/system/rbapp.service.d/gunicorn.conf`),
+    `sudo systemctl daemon-reload`, `sudo systemctl restart rbapp.service`, verify as in step 8. The app
+    reads `.env` again (it was never changed). The environment file can stay (nothing reads it).
 
 ## Content Security Policy enforcing (F12-b)
 

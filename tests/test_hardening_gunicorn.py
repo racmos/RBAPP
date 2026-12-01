@@ -1,4 +1,5 @@
-"""F12-a S1-S3: `gunicorn.conf.py` and the bind / workers rules (`config.server_settings`)."""
+"""F12-a S1-S3: `gunicorn.conf.py` and the bind / workers rules (`config.server_settings`).
+F12-c S4: the threads (`RB_THREADS`) and timeout (`RB_TIMEOUT`) rules."""
 import runpy
 from pathlib import Path
 
@@ -60,13 +61,13 @@ class TestTheFile:
         from gunicorn.config import Config
         conf = _load(clean_env, RB_WORKERS='3')
         cfg = Config()
-        for name in [*FIXED, 'bind', 'workers']:
+        for name in [*FIXED, 'bind', 'workers', 'worker_class', 'threads']:
             cfg.set(name, conf[name])
         assert cfg.workers == 3
         assert cfg.timeout == 60
         assert cfg.bind == ['127.0.0.1:8000']
 
-    def test_it_holds_no_secret_and_reads_only_its_two_variables(self):
+    def test_it_holds_no_secret_and_reads_only_its_four_variables(self):
         text = Path(GUNICORN_CONF).read_text(encoding='utf-8')
         for word in ('SECRET', 'PASSWORD', 'DATABASE_URL', 'TOTP', 'KEY='):
             assert word not in text
@@ -84,7 +85,7 @@ class TestTheFile:
 
         environ = Recorder(SECRET_KEY='x' * 40)
         server_settings(environ, cpu_count=2, mem_total_bytes=8 * GIB)
-        assert environ.seen <= {'RB_BIND', 'RB_WORKERS'}
+        assert environ.seen <= {'RB_BIND', 'RB_WORKERS', 'RB_THREADS', 'RB_TIMEOUT'}
 
 
 class TestBind:
@@ -131,3 +132,66 @@ class TestWorkers:
         with pytest.raises(ConfigError) as err:
             server_settings({'RB_WORKERS': value}, cpu_count=2, mem_total_bytes=8 * GIB)
         assert str(err.value) == 'RB_WORKERS must be an integer from 1 to 64'
+
+
+class TestThreads:
+    """F12-c S4.1-S4.2: RB_THREADS (blank = F12-a behaviour; 1-32; > 1 = gthread)."""
+
+    @pytest.mark.parametrize('value', [None, '', '  '])
+    def test_unset_keeps_the_sync_worker(self, clean_env, value):
+        env = {'RB_WORKERS': '3'} if value is None else {'RB_WORKERS': '3', 'RB_THREADS': value}
+        conf = _load(clean_env, **env)
+        assert conf['worker_class'] == 'sync'
+        assert conf['threads'] == 1
+        assert server_settings({k: v for k, v in env.items()}, cpu_count=1,
+                               mem_total_bytes=GIB)['threads'] is None
+
+    def test_one_thread_is_the_sync_worker(self, clean_env):
+        conf = _load(clean_env, RB_WORKERS='3', RB_THREADS='1')
+        assert (conf['worker_class'], conf['threads']) == ('sync', 1)
+
+    @pytest.mark.parametrize('value, expected', [('2', 2), ('4', 4), (' 32 ', 32)])
+    def test_more_than_one_is_gthread(self, clean_env, value, expected):
+        conf = _load(clean_env, RB_WORKERS='1', RB_THREADS=value)
+        assert (conf['worker_class'], conf['threads']) == ('gthread', expected)
+        assert server_settings({'RB_THREADS': value}, cpu_count=1,
+                               mem_total_bytes=GIB)['threads'] == expected
+
+    @pytest.mark.parametrize('value', ['0', '33', '-1', 'four', '2.5', '4 threads'])
+    def test_refused_values_name_only_the_variable(self, value):
+        with pytest.raises(ConfigError) as err:
+            server_settings({'RB_THREADS': value}, cpu_count=1, mem_total_bytes=GIB)
+        assert str(err.value) == 'RB_THREADS must be an integer from 1 to 32'
+
+    def test_the_live_unit_mapping(self, clean_env):
+        """The live drop-in: --workers 1 --threads 4 --timeout 300 --bind 0.0.0.0:5000."""
+        conf = _load(clean_env, RB_BIND='0.0.0.0:5000', RB_WORKERS='1', RB_THREADS='4',
+                     RB_TIMEOUT='300')
+        assert (conf['bind'], conf['workers'], conf['worker_class'], conf['threads'],
+                conf['timeout']) == ('0.0.0.0:5000', 1, 'gthread', 4, 300)
+        from gunicorn.config import Config
+        cfg = Config()
+        for name in ('bind', 'workers', 'worker_class', 'threads', 'timeout'):
+            cfg.set(name, conf[name])
+        assert (cfg.workers, cfg.threads, cfg.timeout) == (1, 4, 300)
+        assert cfg.worker_class_str == 'gthread'
+
+
+class TestTimeout:
+    """F12-c S4.1-S4.2: RB_TIMEOUT (blank = 60; 30-600)."""
+
+    @pytest.mark.parametrize('value', [None, '', ' '])
+    def test_unset_is_60(self, clean_env, value):
+        env = {'RB_WORKERS': '3'} if value is None else {'RB_WORKERS': '3', 'RB_TIMEOUT': value}
+        assert _load(clean_env, **env)['timeout'] == 60
+        assert server_settings({}, cpu_count=1, mem_total_bytes=GIB)['timeout'] == 60
+
+    @pytest.mark.parametrize('value, expected', [('30', 30), ('300', 300), (' 600 ', 600)])
+    def test_accepted(self, clean_env, value, expected):
+        assert _load(clean_env, RB_WORKERS='3', RB_TIMEOUT=value)['timeout'] == expected
+
+    @pytest.mark.parametrize('value', ['29', '601', '0', '-60', 'sixty', '60s', '1e2'])
+    def test_refused_values_name_only_the_variable(self, value):
+        with pytest.raises(ConfigError) as err:
+            server_settings({'RB_TIMEOUT': value}, cpu_count=1, mem_total_bytes=GIB)
+        assert str(err.value) == 'RB_TIMEOUT must be an integer from 30 to 600'

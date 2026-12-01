@@ -9,7 +9,8 @@ environment mapping it receives, so it is trivially testable:
     check_settings(cfg, env)      -> findings OK / WARN / FAIL (names only, never values)
     validate_settings(cfg, env)   -> raises ConfigError on the FAIL findings
     engine_options(db_uri)        -> SQLAlchemy engine options for that URI
-    server_settings(environ)      -> Gunicorn bind and workers (gunicorn.conf.py, F12-a)
+    server_settings(environ)      -> Gunicorn bind, workers, threads, timeout (gunicorn.conf.py,
+                                     F12-a, F12-c)
     check_environment(environ)    -> every finding `flask config check` prints (F12-a)
 
 Nothing in this module may hold a credential or a default secret.
@@ -376,6 +377,9 @@ def validate_settings(cfg: Mapping[str, Any], env: str) -> None:
 
 DEFAULT_BIND = '127.0.0.1:8000'
 WORKERS_MAX = 64
+THREADS_MAX = 32                             # RB_THREADS 1..32 (F12-c S4)
+DEFAULT_TIMEOUT = 60                         # RB_TIMEOUT 30..600, blank = 60 (F12-c S4)
+TIMEOUT_MIN, TIMEOUT_MAX = 30, 600
 WORKER_MEMORY_BYTES = 150 * 1024 * 1024      # ~150 MB per worker (D-F12-17)
 _BIND_TCP = re.compile(r'^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$')
 
@@ -433,19 +437,43 @@ def _workers_setting(environ: Mapping[str, str], cpu_count: Optional[int],
     return min(workers, WORKERS_MAX)
 
 
+def _ranged_int(environ: Mapping[str, str], name: str, low: int, high: int,
+                default: Optional[int]) -> Optional[int]:
+    """An integer from `low` to `high`; blank keeps `default`. The error names the variable only."""
+    text = (environ.get(name) or '').strip()
+    if not text:
+        return default
+    if text.isascii() and text.isdigit() and low <= int(text) <= high:
+        return int(text)
+    raise ConfigError(f'{name} must be an integer from {low} to {high}')
+
+
+def _threads_setting(environ: Mapping[str, str]) -> Optional[int]:
+    """RB_THREADS (1..32); blank = None, Gunicorn's sync worker as in F12-a (F12-c S4.1)."""
+    return _ranged_int(environ, 'RB_THREADS', 1, THREADS_MAX, None)
+
+
+def _timeout_setting(environ: Mapping[str, str]) -> int:
+    """RB_TIMEOUT in seconds (30..600); blank = 60 (F12-c S4.1)."""
+    return _ranged_int(environ, 'RB_TIMEOUT', TIMEOUT_MIN, TIMEOUT_MAX, DEFAULT_TIMEOUT)
+
+
 _HOST = object()
 
 
 def server_settings(environ: Mapping[str, str], cpu_count: Any = _HOST,
                     mem_total_bytes: Any = _HOST) -> dict[str, Any]:
-    """Gunicorn `bind` and `workers` from RB_BIND / RB_WORKERS (F12-a S2, S3). Reads no other
-    variable. CPU and RAM default to this host's; None means unknown."""
+    """Gunicorn `bind`, `workers`, `threads` and `timeout` from RB_BIND / RB_WORKERS (F12-a S2,
+    S3) and RB_THREADS / RB_TIMEOUT (F12-c S4). Reads no other variable. CPU and RAM default to
+    this host's; None means unknown. `threads` None = not set (sync worker)."""
     if cpu_count is _HOST:
         cpu_count = usable_cpus()
     if mem_total_bytes is _HOST:
         mem_total_bytes = total_memory_bytes()
     return {'bind': _bind_setting(environ),
-            'workers': _workers_setting(environ, cpu_count, mem_total_bytes)}
+            'workers': _workers_setting(environ, cpu_count, mem_total_bytes),
+            'threads': _threads_setting(environ),
+            'timeout': _timeout_setting(environ)}
 
 
 def check_environment(environ: Mapping[str, str], *,
@@ -466,7 +494,9 @@ def check_environment(environ: Mapping[str, str], *,
     cfg['DEBUG'] = debug
     findings += check_settings(cfg, env)
     for name, read in (('RB_BIND', _bind_setting),
-                       ('RB_WORKERS', lambda e: _workers_setting(e, 1, None))):
+                       ('RB_WORKERS', lambda e: _workers_setting(e, 1, None)),
+                       ('RB_THREADS', _threads_setting),
+                       ('RB_TIMEOUT', _timeout_setting)):
         try:
             read(environ)
             findings.append(_ok(name))

@@ -1,0 +1,17 @@
+# Go-live drop-in for the live unit rbapp.service (F12-c): RB_ENV=production with the
+# settings in an environment file, and Gunicorn from gunicorn.conf.py. TEMPLATE ONLY:
+# replace the placeholders and install it by hand, following
+# docs/knowledge/ops-runbook.md -> "Go-live switch to RB_ENV=production".
+# Install as /etc/systemd/system/rbapp.service.d/production.conf after moving the old
+# drop-in gunicorn.conf OUT of that folder (keep it: it is the rollback).
+#
+# The environment file (mode 640, owner root, group = the service user) holds
+# RB_ENV=production, SECRET_KEY, DATABASE_URL, TOTP_ENCRYPTION_KEY, ... and the
+# Gunicorn settings of today's unit: RB_BIND=0.0.0.0:5000, RB_WORKERS=1,
+# RB_THREADS=4, RB_TIMEOUT=300. In production the app never reads .env.
+[Service]
+WorkingDirectory=<deployed checkout>
+EnvironmentFile=<service environment file>
+# The empty ExecStart= clears the command of the unit before setting the new one.
+ExecStart=
+ExecStart=<deployed checkout>/venv/bin/gunicorn -c gunicorn.conf.py

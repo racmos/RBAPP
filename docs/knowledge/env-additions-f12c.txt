@@ -1,0 +1,8 @@
+
+# Gunicorn threads per worker (F12-c).
+# Empty or 1 = sync worker; 2-32 = gthread.
+# Live unit: 4 (with RB_WORKERS=1).
+RB_THREADS=
+# Gunicorn timeout in seconds (F12-c).
+# 30-600; empty = 60. Live unit: 300.
+RB_TIMEOUT=

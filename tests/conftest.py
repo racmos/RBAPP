@@ -37,6 +37,8 @@ CONFIG_ENV_NAMES = (
     'TOTP_ENCRYPTION_KEY',
     # F12-a (gunicorn.conf.py)
     'RB_BIND', 'RB_WORKERS',
+    # F12-c (gunicorn.conf.py)
+    'RB_THREADS', 'RB_TIMEOUT',
 )
 
 # F9-d S2: one Fernet key per test session for the default `app` (2FA available in tests).
