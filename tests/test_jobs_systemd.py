@@ -32,10 +32,14 @@ UNITS = ['riftbound-jobs.service', 'riftbound-jobs.timer', 'riftbound-daily.serv
          'riftbound-daily-retry.timer', 'riftbound-riot-sync-am.service',
          'riftbound-riot-sync-am.timer', 'riftbound-riot-sync-pm.service',
          'riftbound-riot-sync-pm.timer', 'riftbound-backup.service', 'riftbound-backup.timer',
-         'riftbound-sessions-purge.service', 'riftbound-sessions-purge.timer']
+         'riftbound-sessions-purge.service', 'riftbound-sessions-purge.timer',
+         # F12-d: the new backups (the live riftbound-backup.* above stay as they are)
+         'riftbound-backup-daily.service', 'riftbound-backup-daily.timer',
+         'riftbound-backup-weekly.service', 'riftbound-backup-weekly.timer',
+         'riftbound-backup-prune.service', 'riftbound-backup-prune.timer']
 
 
-def test_exactly_the_fourteen_templates_exist():
+def test_exactly_the_twenty_templates_exist():
     assert sorted(p.name for p in SYSTEMD.iterdir() if p.is_file()) == sorted(UNITS)
     # F12-c: the one sub-folder holds the go-live drop-in template of the live unit, nothing else
     assert [p.name for p in SYSTEMD.iterdir() if p.is_dir()] == ['rbapp.service.d']
@@ -202,3 +206,38 @@ def test_runbook_sessions_purge_section():
                    "DELETE FROM riftbound.rbjobs WHERE rbjob_kind = 'sessions_purge'",
                    'flask db downgrade 0028_legacy_schema_cleanup', 'signs in again'):
         assert needle in section, needle
+
+
+# --- F12-d: daily / weekly / prune backups -------------------------------------------------------
+
+BACKUP_SCRIPT = APP['WorkingDirectory'] + '/scripts/backup.py'
+VENV_PYTHON = APP['WorkingDirectory'] + '/venv/bin/python'
+
+
+@pytest.mark.parametrize('slot, args, calendar', [
+    ('daily', 'run', '*-*-* 03:30:00 Europe/Madrid'),
+    ('weekly', 'run --weekly', 'Sun *-*-* 04:00:00 Europe/Madrid'),
+    ('prune', 'prune', '*-*-* 04:30:00 Europe/Madrid'),
+])
+def test_f12d_backup_units(slot, args, calendar):
+    service_path = SYSTEMD / f'riftbound-backup-{slot}.service'
+    service = _directives(service_path)
+    assert service['Type'] == 'oneshot'
+    assert service['ExecStart'] == f'{VENV_PYTHON} {BACKUP_SCRIPT} {args}'
+    for key in ('User', 'Group', 'WorkingDirectory', 'EnvironmentFile'):
+        assert service[key] == APP[key], key
+    # the alert unit is F12-e: only a comment here, no OnFailure= yet
+    text = service_path.read_text(encoding='utf-8')
+    assert 'OnFailure' not in service and 'F12-e' in text
+    timer = _directives(SYSTEMD / f'riftbound-backup-{slot}.timer')
+    assert timer['OnCalendar'] == calendar
+    assert timer['Persistent'] == 'true'
+    assert timer['Unit'] == f'riftbound-backup-{slot}.service'
+    assert timer['WantedBy'] == 'timers.target'
+    assert (REPO / 'scripts' / 'backup.py').is_file()
+
+
+def test_the_live_nightly_backup_is_untouched():
+    """The live timer keeps calling db_backup.py (F12-d adds units, it replaces none)."""
+    service = _directives(SYSTEMD / 'riftbound-backup.service')
+    assert service['ExecStart'].endswith('/scripts/db_backup.py')

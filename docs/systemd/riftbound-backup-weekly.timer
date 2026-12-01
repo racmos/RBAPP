@@ -1,0 +1,12 @@
+# Weekly backup with the image folders on Sunday at 04:00 Madrid time.
+# Persistent: a run missed while the host was off happens at the next boot.
+[Unit]
+Description=Riftbound weekly backup on Sunday at 04:00 Europe/Madrid
+
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00 Europe/Madrid
+Persistent=true
+Unit=riftbound-backup-weekly.service
+
+[Install]
+WantedBy=timers.target
