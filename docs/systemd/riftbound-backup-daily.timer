@@ -1,0 +1,13 @@
+# Daily backup at 03:30 Madrid time, before the 06:30 Cardmarket load
+# (the hour of the live riftbound-backup.timer: install one or the other).
+# Persistent: a run missed while the host was off happens at the next boot.
+[Unit]
+Description=Riftbound daily backup at 03:30 Europe/Madrid
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Europe/Madrid
+Persistent=true
+Unit=riftbound-backup-daily.service
+
+[Install]
+WantedBy=timers.target

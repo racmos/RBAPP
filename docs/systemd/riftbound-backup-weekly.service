@@ -1,0 +1,20 @@
+# Weekly backup (F12-d): venv/bin/python scripts/backup.py run --weekly.
+# Template: user, paths and environment file are the same placeholders as
+# docs/riftbound.service; adapt them to the server. The environment file must
+# hold the settings the script reads: RB_BACKUP_DIR, the BACKUP_* variables
+# and the image folders AVATAR_DIR, CARD_IMAGES_DIR, PRODUCT_IMAGES_DIR.
+# Alerts: OnFailure= and the alert unit come with F12-e (not here yet).
+# Install, switch from riftbound-backup.timer and rollback:
+# docs/knowledge/ops-runbook.md -> "Backups (F12-d)".
+[Unit]
+Description=Riftbound weekly backup (database and image folders)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/riftbound
+EnvironmentFile=/etc/riftbound/riftbound.env
+ExecStart=/var/www/riftbound/venv/bin/python /var/www/riftbound/scripts/backup.py run --weekly

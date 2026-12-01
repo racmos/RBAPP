@@ -451,7 +451,185 @@ sudo systemctl disable --now riftbound-backup.timer && sudo rm /etc/systemd/syst
 ```
 
 This is a safety net on the development server, not the production backup (F12-d: encrypted, copied off the host,
-restore drill).
+restore drill): "Backups (F12-d)" replaces it when the owner switches the timers.
+
+## Backups (F12-d)
+
+Two scripts and three timers replace the nightly database-only backup when the owner switches (steps
+below). **Nothing is active until the owner installs the timers**: the deploy of F12-d is a pull, and the
+live `riftbound-backup.timer` keeps running `scripts/db_backup.py` until then. Requirement:
+`docs/requirements/F12/F12-d-backups.md`.
+
+- `venv/bin/python scripts/backup.py run` (the default subcommand): the database dump through
+  `scripts/db_backup.py` (it reads `DATABASE_URL` as it does today and never prints it), saved as
+  `riftbound_daily_<UTC ts>.dump` (`<ts>` = `20261201T023000Z`); with `--files` or `--weekly` also
+  `riftbound_files_<UTC ts>.tar.gz` with the three folders `AVATAR_DIR` → `avatars/`, `CARD_IMAGES_DIR` →
+  `card-images/`, `PRODUCT_IMAGES_DIR` → `product-images/` (the app's rules and defaults; a missing folder
+  is a `WARN` and skipped, a files error never loses the dump); with `BACKUP_ENCRYPTION_RECIPIENT` every
+  artefact becomes `<name>.age` and the plain file is removed only once the `.age` file is written; with
+  `BACKUP_REMOTE` the new `.age` files are copied off the host (never plain files, never `--delete`); with
+  `BACKUP_HEARTBEAT_URL` one GET after a successful run. Every run appends one line to
+  `<backups folder>/backup.log`: UTC time, `encrypted=yes|no`, `offsite=yes|no`, each artefact's name,
+  bytes and sha256. Exit 0 done, 1 a step failed (the local backup is kept and named), 2 bad usage.
+- `venv/bin/python scripts/backup.py prune [--dry-run]`: retention of this script's files only. Dumps: the
+  newest of each of the last 7 UTC days, the newest of each of the last 4 Monday-Sunday weeks (the Sunday
+  run), the oldest of each of the last 6 months (the run of the 1st). Files archives: 4 weeks + 3 months.
+  A day with two dumps (Sunday: 03:30 daily + 04:00 weekly) keeps only the newer one. It never touches
+  `riftbound_nightly_*` (db_backup.py, 14 days), `riftbound_pre_*` (before a migration),
+  `riftbound_env_*`, `backup.log` or any other name, and never the off-site copy.
+- `venv/bin/python scripts/restore_check.py --database <name>`: the restore drill (below).
+- Disk: a files archive is about the size of the image folders (~1 GB today; images are already
+  compressed); with 4 weekly + 3 monthly archives plan ~7 GB plus the dumps.
+
+### Settings
+
+The scripts read the process environment only (the units' `EnvironmentFile=`); they never read `.env`
+(only `db_backup.py` does, for `DATABASE_URL`, as today). Empty or unset = off.
+
+| Variable | Used by | Meaning |
+|---|---|---|
+| `RB_BACKUP_DIR` | backup, restore_check | Backups folder; unset = `~/backups/rbapp` of the user running it (`--dir` wins) |
+| `AVATAR_DIR`, `CARD_IMAGES_DIR`, `PRODUCT_IMAGES_DIR` | backup (`--files`, `--weekly`), restore_check | The image folders, exactly as the app has them (absolute paths; unset = `<checkout>/data/...`) |
+| `BACKUP_ENCRYPTION_RECIPIENT` | backup | `age` public key (`age1...`); set = every artefact encrypted; set without `age` installed = the run stops before the dump (never plain files silently); unset = a `WARN: backups are NOT encrypted` line per run |
+| `BACKUP_REMOTE` | backup | Off-site target: `<user>@<target>:<folder>/` (rsync over SSH) or `<remote>:<folder>` (rclone); refused while encryption is off |
+| `BACKUP_REMOTE_TOOL` | backup | `rsync` (default) or `rclone` |
+| `BACKUP_HEARTBEAT_URL` | backup | Pinged (GET, 10 s) after a successful run; never printed; a failed ping only warns (the missing ping is the alert, F12-e) |
+| `RB_RESTORE_DATABASE_URL` | restore_check | Connection for the drill (`postgresql://<role>:<password>@<host>:<port>/<maintenance db>`); its database is replaced by `--database`; never the live `DATABASE_URL` (refused); never printed |
+| `RB_BACKUP_IDENTITY` | restore_check | Path of the `age` identity file for `.age` backups (`--identity` wins); never printed |
+| `AGE`, `PG_RESTORE`, `PSQL` | backup, restore_check | Executables; unset = `age`, `pg_restore`, `psql` on `PATH` (the libpq ones live in `/home/linuxbrew/.linuxbrew/opt/libpq/bin/`) |
+
+Before the go-live switch the app's settings live in the checkout's `.env`, which systemd does not read:
+give the backup units their own environment file (`sudoedit <backup environment file>`, mode 640, owner root,
+group = the service user) with `RB_BACKUP_DIR`, the three image folders copied from `.env` by you, the
+`BACKUP_*` lines and `PG_DUMP`. After the go-live switch use the service environment file and add the
+`BACKUP_*` lines there. Commented lines for `.env.example`: `docs/knowledge/env-additions-f12d.txt`.
+
+### Encryption key (age)
+
+1. Install `age` on the server (`sudo apt install age`; check `age --version`).
+2. On a trusted machine **other than the server** (the owner's computer): `age-keygen -o <identity file>`.
+   It prints `Public key: age1...`; the file is the identity (the private key).
+3. Keep the identity file off the server: the owner's password manager plus one offline copy. Without it no
+   encrypted backup can ever be read; with it anyone holding a backup can read it.
+4. Put the public key in `BACKUP_ENCRYPTION_RECIPIENT=age1...` (it is not secret).
+
+### Off-site copy
+
+Pick a place the owner controls on another machine or provider. rsync: a dedicated user on the target with
+an SSH key of the service user that can only write into one folder (for example `rrsync -wo <folder>` in its
+`authorized_keys`), `BACKUP_REMOTE=<user>@<target>:<folder>/` (trailing `/`). rclone: `rclone config` as
+the service user, `BACKUP_REMOTE=<remote>:<folder>`, `BACKUP_REMOTE_TOOL=rclone`. The scripts only add files
+(never `--delete`): delete old copies on the target yourself (or with the provider's lifecycle rules). A
+failed copy exits 1 after the local backup is written and says so.
+
+### Secrets copy (`--env-file`)
+
+`TOTP_ENCRYPTION_KEY` encrypts every user's two-factor secret ("Two-factor key (F9-d)"). The database dumps
+do not contain it, by design. If the server is lost together with the environment file, a restored database
+is useless for 2FA: every user with 2FA needs `flask users reset-2fa` and must set it up again. The owner
+decides how the key is kept off the server: in the password manager (as "Two-factor key (F9-d)" says), or
+with `backup.py run --env-file <service environment file>`, which writes only the encrypted copy
+`riftbound_env_<UTC ts>.age` (the file is given to `age` directly; no plain copy is written, its content and
+path are never printed) and copies it off-site with the rest. This is the only supported way to back the key
+up off the server; it is refused while `BACKUP_ENCRYPTION_RECIPIENT` is unset. `prune` never deletes these
+copies (delete old ones yourself). Do not add `--env-file` to the timers unless you want one copy per run.
+
+### First run by hand
+
+```bash
+sudo systemd-run --quiet --pipe --wait --collect \
+  -p User=<service user> -p WorkingDirectory=<deployed checkout> -p EnvironmentFile=<backup environment file> \
+  <deployed checkout>/venv/bin/python <deployed checkout>/scripts/backup.py run --files
+ls -l <backups folder> && tail -n 2 <backups folder>/backup.log
+```
+
+Output (tests, no encryption, no files):
+
+```
+Backup 20261201T023000Z into <backups folder>
+WARN: backups are NOT encrypted (BACKUP_ENCRYPTION_RECIPIENT is not set).
+==> Database dump (scripts/db_backup.py)
+Artefact: riftbound_daily_20261201T023000Z.dump (15 bytes, sha256 <64 hex>)
+Manifest: backup.log
+Done.
+```
+
+`venv/bin/python scripts/backup.py prune --dry-run` lists `Would delete: <name>` lines under
+`Daily dumps: <n> found, <k> kept, <d> to delete` and `Files archives: ...`; run it once before the prune
+timer.
+
+### Restore drill (`restore_check`)
+
+Run it once before switching the timers, then after any change to the backups (F12-R17 asks for a quarterly
+drill). PostgreSQL is a shared server: the scratch database must be one the role may use.
+
+1. A scratch database whose name contains `restore_check` (letters, digits, `_`), e.g. `rb_restore_check`:
+   ask the database administrator to create it owned by the restore role, or let the script create it with
+   `--create` if the role may create databases. Never the live database (refused, also when it is the
+   database of `DATABASE_URL`).
+2. In your shell (history off, `set +o history`): `export RB_RESTORE_DATABASE_URL='postgresql://...'`. For
+   `.age` backups the identity is needed: bring it only for the drill, as a private temporary file (mode 600)
+   that you shred right after, or run the drill on another machine that reaches the database.
+3. Run:
+   ```bash
+   cd <deployed checkout>
+   PG_RESTORE=/home/linuxbrew/.linuxbrew/opt/libpq/bin/pg_restore PSQL=/home/linuxbrew/.linuxbrew/opt/libpq/bin/psql \
+     venv/bin/python scripts/restore_check.py --database rb_restore_check --identity <temporary identity file>
+   ```
+   It takes the newest `riftbound_daily_*` (or `--dump FILE`), decrypts it into a scratch folder that it
+   removes, runs `pg_restore --clean --if-exists --no-owner`, counts `rbusers`, `rbcards`, `rbset`,
+   `rbcm_price`, `rbcm_product_card_map` (each must exist and be non-empty) and lists the newest files
+   archive (or `--files FILE`) with `tar -tzf`: each image folder with files on this host must have files
+   in it. Output (tests):
+   ```
+   Restore check
+   Dump:      riftbound_daily_20261201T023000Z.dump
+   Database:  rb_restore_check
+   ==> psql: connect
+   ==> pg_restore --clean --if-exists --no-owner
+   OK   rbusers 3 rows
+   OK   rbcards 1204 rows
+   OK   rbset 9 rows
+   OK   rbcm_price 88000 rows
+   OK   rbcm_product_card_map 950 rows
+   Files:     riftbound_files_20261129T030000Z.tar.gz
+   OK   avatars 1 files
+   OK   card-images 2 files
+   OK   product-images 1 files
+   Result: passed
+   Note: rb_restore_check now holds a copy of the production data (personal data included): drop it when the drill is done.
+   ```
+4. Drop the scratch database (`DROP DATABASE rb_restore_check;`, you or the database administrator): it
+   holds password hashes and personal data. `unset RB_RESTORE_DATABASE_URL`, shred the identity copy.
+   Record the date in `state.md`.
+
+### Switch from the nightly timer (owner steps)
+
+1. Deploy the F12-d commit (pull only; nothing restarts).
+2. Install `age`, make the key pair, choose the off-site target, write the environment file (above).
+3. Install the units, adapted like the other templates (user, paths, `EnvironmentFile=`):
+   `sudo cp docs/systemd/riftbound-backup-{daily,weekly,prune}.{service,timer} /etc/systemd/system/`,
+   edit them, `sudo systemctl daemon-reload`.
+4. One run of each by hand: `sudo systemctl start riftbound-backup-daily.service`, then
+   `sudo systemctl start riftbound-backup-weekly.service` (the image archive takes minutes);
+   `journalctl -u riftbound-backup-weekly.service -n 50 --no-pager`; `ls -l` and `backup.log`; check the
+   copy on the target.
+5. The restore drill once (above), with the encrypted dump and files archive.
+6. `venv/bin/python scripts/backup.py prune --dry-run` (with the same `RB_BACKUP_DIR`): read the list.
+7. Switch: `sudo systemctl disable --now riftbound-backup.timer`, then
+   `sudo systemctl enable --now riftbound-backup-daily.timer riftbound-backup-weekly.timer riftbound-backup-prune.timer`;
+   `systemctl list-timers 'riftbound-backup*'`.
+8. The old `riftbound_nightly_*` dumps are no longer pruned (only `db_backup.py`'s own nightly run did that):
+   delete them by hand once they are older than you want to keep.
+9. Alerts: `OnFailure=` on these units comes with F12-e; until then read `backup.log` and
+   `systemctl list-timers` now and then (or set `BACKUP_HEARTBEAT_URL`).
+
+### Rollback
+
+`sudo systemctl disable --now riftbound-backup-daily.timer riftbound-backup-weekly.timer riftbound-backup-prune.timer`,
+`sudo systemctl enable --now riftbound-backup.timer` (the nightly database backup is back), remove the six
+units from `/etc/systemd/system/` and `sudo systemctl daemon-reload`. The backups already written stay in
+the folder (and on the target): keep them. Reverting the code removes only the two scripts.
 
 ## Scheduled jobs (from F4)
 
@@ -1035,7 +1213,7 @@ Flask, so the proxy needs no change.
 
 - Backup: the data directory is the only copy of the scraped and uploaded images. Copy it with the
   database backup (`tar -C <data dir> -czf <backup folder>/card-images-<date>.tar.gz .`, private folder);
-  F12 schedules it.
+  F12-d's weekly run (`scripts/backup.py run --weekly`) archives it: "Backups (F12-d)".
 - Copy images from elsewhere: `venv/bin/flask images import-legacy [--source PATH]` copies every
   `<folder>/<file>` of `PATH` (default `app/static/images/cards`) into the data directory. It never
   overwrites a file and never deletes the source, so it can run any number of times; it prints
@@ -1144,7 +1322,7 @@ change, and do not add an alias for it.
 - Backup: the nightly backup (`scripts/db_backup.py`) dumps the database only; it does **not** copy
   `AVATAR_DIR`. The directory is the only copy of the photos: copy it with the database backup
   (`tar -C <data dir> -czf <backup folder>/avatars-<date>.tar.gz .`, private folder, personal data);
-  F12 schedules it with the image directories. Restoring files without the matching database rows (or
+  F12-d's weekly run archives it with the image directories ("Backups (F12-d)"). Restoring files without the matching database rows (or
   the reverse) only shows no avatar (404) for those users; nothing breaks.
 - Stray files: `.upload-*.tmp` files are left only if the process dies mid-write; they and files of
   versions no row names can be deleted at any time.

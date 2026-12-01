@@ -1,0 +1,12 @@
+# Backup retention at 04:30 Madrid time, after the daily and weekly runs.
+# Persistent: a run missed while the host was off happens at the next boot.
+[Unit]
+Description=Riftbound backup retention at 04:30 Europe/Madrid
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 Europe/Madrid
+Persistent=true
+Unit=riftbound-backup-prune.service
+
+[Install]
+WantedBy=timers.target

@@ -241,7 +241,7 @@ riftbound/
 │   ├── requirements/        # Phase specs (F<n>/README.md) and unit requirements for gentle-shell
 │   ├── migrations.md        # Migration runbook
 │   ├── nginx_config         # Nginx template
-│   ├── systemd/             # systemd templates: job runner timer (F4-a), daily load timers (F4-b); rbapp.service.d/production.conf.example (go-live drop-in: EnvironmentFile= + gunicorn -c gunicorn.conf.py, F12-c)
+│   ├── systemd/             # systemd templates: job runner timer (F4-a), daily load timers (F4-b); backup timers riftbound-backup-{daily,weekly,prune} (F12-d; the live riftbound-backup.* nightly kept); rbapp.service.d/production.conf.example (go-live drop-in: EnvironmentFile= + gunicorn -c gunicorn.conf.py, F12-c)
 │   └── riftbound.service    # systemd unit
 ├── openspec/                # Spec-driven development artifacts (SDD)
 ├── .github/
@@ -250,8 +250,10 @@ riftbound/
 ├── gunicorn.conf.py         # Gunicorn settings (F12-a): wsgi:application, bind RB_BIND, workers RB_WORKERS or 2 x CPU + 1 capped by RAM, RB_THREADS > 1 = gthread (F12-c), timeout RB_TIMEOUT or 60 (F12-c), graceful 30, max_requests 1000 + jitter, no preload, access log off (the app logs), error log stderr
 ├── run.py                   # Local entry point (python run.py)
 ├── scripts/
+│   ├── backup.py            # F12-d: `run` (default): database dump through db_backup.py as riftbound_daily_<UTC ts>.dump, with --files/--weekly a tar.gz of AVATAR_DIR / CARD_IMAGES_DIR / PRODUCT_IMAGES_DIR, optional age encryption (BACKUP_ENCRYPTION_RECIPIENT), off-site copy of the encrypted files only (BACKUP_REMOTE, rsync or rclone, never --delete), heartbeat, manifest line in backup.log; `prune [--dry-run]`: 7 daily / 4 weekly / 6 monthly (files 4 / 3), never riftbound_nightly_* / riftbound_pre_* / riftbound_env_*; stdlib only, the deploy.py runner
 │   ├── db_backup.py         # Nightly pg_dump of schema riftbound into ~/backups/rbapp (riftbound-backup.timer); never prints DATABASE_URL
-│   └── deploy.py            # F12-c: deploy origin/main into the deployed checkout; dry run by default, --apply runs preflight, config check, backup (migrations), pull, pip, db upgrade/check, frontend build, restart only when needed, smoke checks; stdlib only, one injectable runner; prints the rollback, never runs it
+│   ├── deploy.py            # F12-c: deploy origin/main into the deployed checkout; dry run by default, --apply runs preflight, config check, backup (migrations), pull, pip, db upgrade/check, frontend build, restart only when needed, smoke checks; stdlib only, one injectable runner; prints the rollback, never runs it
+│   └── restore_check.py     # F12-d: restore drill: newest riftbound_daily_* (age -d with RB_BACKUP_IDENTITY) → pg_restore --clean --if-exists --no-owner into --database (name must contain restore_check, never DATABASE_URL's; RB_RESTORE_DATABASE_URL, --create optional), checks rbusers / rbcards / rbset / rbcm_price / rbcm_product_card_map non-empty, lists the newest files archive (tar -tzf); never drops the database
 ├── wsgi.py                  # WSGI entry point
 ├── pytest.ini
 ├── requirements.txt
@@ -276,6 +278,13 @@ Settings come only from environment variables (`config.py`). A git-ignored `.env
 | `RB_WORKERS` | Gunicorn workers, read only by `gunicorn.conf.py` (F12-a): 1..64; unset = 2 x CPU + 1 capped by half the RAM at 150 MB per worker (D-F12-17) |
 | `RB_THREADS` | Gunicorn threads per worker, read only by `gunicorn.conf.py` (F12-c): 1..32; unset or 1 = sync worker (F12-a behaviour); 2..32 = `worker_class gthread`. The live unit is `RB_WORKERS=1 RB_THREADS=4 RB_BIND=0.0.0.0:5000` |
 | `RB_TIMEOUT` | Gunicorn timeout in seconds, read only by `gunicorn.conf.py` (F12-c): 30..600; unset = 60 (the live unit keeps 300; with gthread it only detects a hung worker) |
+| `RB_BACKUP_DIR` | Backups folder of `scripts/backup.py` and `scripts/restore_check.py` (F12-d; `--dir` wins); unset = `~/backups/rbapp` of the user running it |
+| `BACKUP_ENCRYPTION_RECIPIENT` | `age` public key (`age1...`, F12-d): every backup artefact is encrypted and the plain file removed; set without `age` installed = the backup stops before the dump; unset = plain backups and a `WARN: backups are NOT encrypted` line. The identity (private key) never lives on the server |
+| `BACKUP_REMOTE` | Off-site target of the backups (F12-d): `<user>@<target>:<folder>/` (rsync) or `<remote>:<folder>` (rclone); only the new encrypted artefacts, never `--delete`; refused while `BACKUP_ENCRYPTION_RECIPIENT` is unset |
+| `BACKUP_REMOTE_TOOL` | `rsync` (default) or `rclone` (F12-d); anything else is a usage error |
+| `BACKUP_HEARTBEAT_URL` | GET (10 s) after a successful backup run (F12-d; `--heartbeat-url` wins); never logged; a failed ping only warns |
+| `RB_RESTORE_DATABASE_URL` | Connection of the restore drill (F12-d, `scripts/restore_check.py`): its database is replaced by `--database`; never the live `DATABASE_URL` (refused); password only in the child's `PGPASSWORD`; never printed |
+| `RB_BACKUP_IDENTITY` | `age` identity file for the restore drill of `.age` backups (F12-d; `--identity` wins); bring it only for the drill; never printed |
 
 The rest (cookies, kill switches, lockout, captcha, proxy hops) is documented in `.env.example`. Never commit real values and never write a credential, IP address or hostname into code or docs.
 
@@ -481,6 +490,7 @@ flask config check                 # before every restart: exit 1 = the app woul
 gunicorn -c gunicorn.conf.py       # settings in gunicorn.conf.py; bind RB_BIND, workers RB_WORKERS, threads RB_THREADS, timeout RB_TIMEOUT
 ```
 Deploy a merge with `venv/bin/python scripts/deploy.py --url <URL> --sudo --allow-modified .atl/skill-registry.md` (dry run: the plan), then the same with `--apply` (F12-c, `docs/knowledge/ops-runbook.md` → "Deploy script (F12-c)"). The switch of the live unit to `RB_ENV=production` with an environment file is the owner's runbook "Go-live switch to RB_ENV=production".
+Backups (F12-d, `docs/knowledge/ops-runbook.md` → "Backups (F12-d)"): `venv/bin/python scripts/backup.py run [--files|--weekly] [--env-file PATH]`, `venv/bin/python scripts/backup.py prune [--dry-run]`, restore drill `venv/bin/python scripts/restore_check.py --database rb_restore_check [--create] [--identity FILE]`; templates `docs/systemd/riftbound-backup-{daily,weekly,prune}.{service,timer}` (03:30 daily, Sunday 04:00 weekly, 04:30 prune), installed only by the owner (the live `riftbound-backup.timer` keeps running `db_backup.py` until the switch).
 With `RB_BIND=0.0.0.0:8000` (Nginx on another host) firewall port 8000 so only the Nginx host reaches it. Logs (F12-a): one access line per request on stdout and the app's lines on stderr, both `<UTC time> <LEVEL> request_id=<id> ...`; every response carries `X-Request-ID`. ProxyFix trusts exactly one proxy hop (`PROXY_FIX_X_*=1`); the proxy must send `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`, and must not strip `Referer` (the CSRF check needs it over HTTPS).
 
 Background jobs (table `rbjobs`): `riftbound-jobs.timer` starts `flask jobs run-pending` every minute under `flock -n`; kinds: `heartbeat` (diagnostic), `daily_prices` (daily Cardmarket load at 06:30 Europe/Madrid, retried at 08:00 with `--unless-succeeded-today` when it did not succeed), `value_snapshot` (daily collection value per user in `rbvaluesnaps`) and `products_refresh` (product catalog in `rbproducts`; both queued by `daily_prices` as its last steps on success) and `price_alerts` (daily wishlist price alerts, F4-g-2: allowed by migration `0027_jobs_price_alerts`, no timer: queued by `daily_prices` after `products_refresh`; `flask jobs enqueue price_alerts` by hand) and `riot_sync` (gallery sync: `riftbound-riot-sync-am.timer` at 08:00 and `-pm.timer` at 14:00 Europe/Madrid queue `trigger=schedule` + `slot`; exit 1 when a sync is active is the normal skip via `SuccessExitStatus=1`) and `sessions_purge` (deletes ended server-side sessions, F9-a: `riftbound-sessions-purge.timer` at 04:15 Europe/Madrid queues it with `--unless-succeeded-today`) (templates in `docs/systemd/`, install and rollback in `docs/knowledge/ops-runbook.md` → "Scheduled jobs").

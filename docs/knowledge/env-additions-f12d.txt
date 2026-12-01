@@ -1,0 +1,19 @@
+
+# Backups folder of scripts/backup.py (F12-d).
+# Empty = ~/backups/rbapp of the user running it.
+RB_BACKUP_DIR=
+# age public key (age1...); empty = backups NOT
+# encrypted. The identity never lives on the server.
+BACKUP_ENCRYPTION_RECIPIENT=
+# Off-site target (rsync user@host:/path/ or
+# rclone remote:path); needs the recipient above.
+BACKUP_REMOTE=
+# rsync (default) or rclone.
+BACKUP_REMOTE_TOOL=
+# Pinged after a successful backup; never logged.
+BACKUP_HEARTBEAT_URL=
+# Restore drill connection (never DATABASE_URL);
+# its database is replaced by --database.
+RB_RESTORE_DATABASE_URL=
+# age identity file for the restore drill only.
+RB_BACKUP_IDENTITY=
