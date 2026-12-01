@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { getCaptcha, getMetaConfig, register } from '@/api/endpoints';
 import { ApiError } from '@/api/errors';
@@ -242,6 +242,16 @@ export function RegisterPage() {
               {waitingForWidget && <p className={styles.hint}>{t('register.captchaPending')}</p>}
             </fieldset>
           )}
+          <p className={styles.agree}>
+            <Trans
+              t={t}
+              i18nKey="register.agree"
+              components={{
+                terms: <Link to="/legal/terms" />,
+                privacy: <Link to="/legal/privacy" />,
+              }}
+            />
+          </p>
           <Button type="submit" block pending={pending} disabled={waitingForWidget || blocked}>
             {pending ? t('register.submitting') : t('register.submit')}
           </Button>

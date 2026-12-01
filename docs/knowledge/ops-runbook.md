@@ -334,6 +334,37 @@ in production the app never reads `.env`. Template of the new drop-in:
     `sudo systemctl daemon-reload`, `sudo systemctl restart rbapp.service`, verify as in step 8. The app
     reads `.env` again (it was never changed). The environment file can stay (nothing reads it).
 
+## Legal pages before go-live (F12-h)
+
+Step 0 of the go-live ("legal texts"; `docs/production.md` does not exist yet: F12-f moves this there). The
+app ships **drafts** of the privacy notice, the terms of use and the about page
+(`/riftbound/app/legal/privacy`, `/legal/terms`, `/legal/about`, public, English only) and a licensing
+inventory (`docs/licensing.md`). Nothing here is done by an agent; the drafts are not legal advice.
+
+1. **Review the texts** in `frontend/src/i18n/locales/en/legal.json` (with legal advice if wanted) and
+   replace what is wrong. They state only the facts of `docs/requirements/F12/F12-h-licensing-legal-drafts.md`
+   → "Facts the texts use"; any change to logging, backups or stored data must be reflected there.
+2. **Decide the placeholders** in `legal.json`: `[Minimum age and parental consent: to be decided by the
+   owner.]` (privacy, Children) and `[Limitation of liability and governing law: to be decided by the
+   owner.]` (terms, No warranty); the retention sentences (privacy, Logs and Backups: 30 / 14 days, and the
+   nightly 14 days plus 7 daily / 4 weekly / 6 monthly: keep only what is true once the new backup timers
+   replace the nightly one).
+3. **Finalise** `frontend/src/legal/legalConfig.ts` (one place): `LEGAL_CONTACT` = the contact channel
+   (D-F12-7), `LEGAL_LAST_UPDATED` = the date of the approved texts, `LEGAL_DRAFT = false` (the draft note
+   disappears from every page). Update `src/legal/LegalPages.test.tsx` → "ships as a draft ..." to the new
+   values in the same change.
+4. **Enforce it**: set `VITE_LEGAL_FINAL=1` for `npm run check:dist` in CI and on the build host; a build
+   that still contains `[contact e-mail to be set by the owner]` then fails with
+   `<file>: still contains the legal contact placeholder (VITE_LEGAL_FINAL=1)`.
+5. **Licensing**: read `docs/licensing.md` → "Needs owner review" (today `psycopg` LGPL-3.0-only, `potrace`
+   GPL-2.0 dev tool) and the actions in its tables (project licence, Riot policy re-read, Cardmarket
+   terms), record each decision there.
+6. **Verify** after the deploy (pull + frontend build): signed out, `<URL>/riftbound/app/legal/privacy`
+   shows the final text without the draft note; `<URL>/riftbound/app/licenses/OFL-Manrope.txt` answers the
+   licence text.
+
+Rollback: the pages are static text in the build; revert the change and rebuild.
+
 ## Content Security Policy enforcing (F12-b)
 
 The app's policy (text in `docs/frontend.md` → "Content Security Policy") is sent as

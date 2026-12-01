@@ -69,6 +69,27 @@ export function createAppRoutes(
           ],
         },
         {
+          // F12-h S2.1: the legal pages are public, with no loader and outside the shell, so
+          // anyone can read them signed in or not.
+          path: '/legal',
+          lazy: async () => ({ Component: (await import('@/legal/LegalLayout')).LegalLayout }),
+          children: [
+            { index: true, loader: () => redirect('/legal/privacy') },
+            {
+              path: 'privacy',
+              lazy: async () => ({ Component: (await import('@/legal/LegalPage')).PrivacyPage }),
+            },
+            {
+              path: 'terms',
+              lazy: async () => ({ Component: (await import('@/legal/LegalPage')).TermsPage }),
+            },
+            {
+              path: 'about',
+              lazy: async () => ({ Component: (await import('@/legal/LegalPage')).AboutPage }),
+            },
+          ],
+        },
+        {
           loader: requireAuth(queryClient),
           Component: AppShell,
           children: [

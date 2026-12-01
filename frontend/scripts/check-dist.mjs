@@ -1,6 +1,7 @@
 // Checks a build output directory (CI-5, CI-9, DS-6, PWA-1..3, PWA-5, FAUTH-3). Node built-ins only.
 //   node scripts/check-dist.mjs [dir]                  (default: dist) a normal build
 //   node scripts/check-dist.mjs --self-destroy [dir]   a build made with VITE_PWA_SELF_DESTROY=true
+//   VITE_LEGAL_FINAL=1 node scripts/check-dist.mjs     also refuse the legal contact placeholder (F12-h)
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -10,6 +11,13 @@ const dir = args.find((arg) => !arg.startsWith('--')) ?? 'dist';
 const THIRD_PARTY_FONTS = /fonts\.(googleapis|gstatic)\.com/;
 const LAYER_ORDER = ['reset', 'tokens', 'base', 'layout', 'components', 'utilities'];
 const TEXT_FILES = /\.(html|css|js|mjs)$/;
+// F12-h S1.4: the OFL asks for the licence next to the fonts, so the build ships both texts.
+const FONT_LICENSES = ['licenses/OFL-Manrope.txt', 'licenses/OFL-SpaceGrotesk.txt'];
+const OFL_TITLE = 'SIL OPEN FONT LICENSE Version 1.1';
+// F12-h S2.4: the go-live build must not carry the contact placeholder of the draft legal pages
+// (frontend/src/legal/legalConfig.ts); enforced only with VITE_LEGAL_FINAL=1.
+const LEGAL_FINAL = process.env.VITE_LEGAL_FINAL === '1';
+const LEGAL_PLACEHOLDER = '[contact e-mail to be set by the owner]';
 
 function walk(root) {
   return readdirSync(root, { withFileTypes: true }).flatMap((entry) =>
@@ -208,6 +216,16 @@ function checkAltchaIsLazy() {
   }
 }
 
+/** F12-h S1.4: both font licences ship with the build and are the OFL 1.1 text. */
+function checkFontLicenses() {
+  for (const name of FONT_LICENSES) {
+    if (!existsSync(join(dir, name)))
+      problems.push(`${name} is missing (the font licence must ship with the build)`);
+    else if (!read(name).includes(OFL_TITLE))
+      problems.push(`${name} is not the SIL Open Font License 1.1 text`);
+  }
+}
+
 /** PWA-5: the rollback worker unregisters itself, clears the caches and precaches nothing. */
 function checkSelfDestroyingWorker() {
   if (!existsSync(join(dir, 'sw.js'))) return problems.push('sw.js is missing');
@@ -233,6 +251,8 @@ if (existsSync(dir)) {
     if (!TEXT_FILES.test(name)) continue;
     const text = readFileSync(file, 'utf8');
     if (THIRD_PARTY_FONTS.test(text)) problems.push(`${name}: references a third-party font host`);
+    if (LEGAL_FINAL && text.includes(LEGAL_PLACEHOLDER))
+      problems.push(`${name}: still contains the legal contact placeholder (VITE_LEGAL_FINAL=1)`);
     const layers = name.endsWith('.css') ? layerOrderProblem(text) : null;
     if (layers) problems.push(`${name}: ${layers}`);
   }
@@ -247,6 +267,7 @@ if (existsSync(dir)) {
     checkHead();
     checkServiceWorker();
     checkAltchaIsLazy();
+    checkFontLicenses();
   }
 }
 

@@ -1,0 +1,214 @@
+{
+  "draft": "Draft: not legal advice and not reviewed. Replace before go-live.",
+  "lastUpdated": "Last updated: {{date}}",
+  "back": "Back to Rift Manager",
+  "navLabel": "Legal pages",
+  "nav": {
+    "privacy": "Privacy notice",
+    "terms": "Terms of use",
+    "about": "About"
+  },
+  "linksLabel": "Legal",
+  "links": {
+    "privacy": "Privacy",
+    "terms": "Terms",
+    "about": "About"
+  },
+  "fontLicence": "{{font}} licence (SIL Open Font License 1.1)",
+  "riotDisclaimer": "Rift Manager was created under Riot Games' \"Legal Jibber Jabber\" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.",
+  "privacy": {
+    "title": "Privacy notice",
+    "intro": "This notice explains, in plain language, what Rift Manager stores about you, why, for how long, and how to ask about it.",
+    "sections": {
+      "who": {
+        "title": "Who runs Rift Manager",
+        "text": {
+          "p1": "Rift Manager is a personal, non-commercial hobby project for managing a Riftbound card collection and decks. It is run by its administrator, who decides how your data is used. Contact: {{contact}}."
+        }
+      },
+      "data": {
+        "title": "What we store and why",
+        "text": {
+          "p1": "We store only what the app needs to work for you:"
+        },
+        "list": {
+          "account": "Your account: your username, your password (only as a hash, never in plain text) and, if you give one, your e-mail address. The e-mail address only identifies your account.",
+          "profile": "Your profile, if you fill it in: display name, bio, country, city and an avatar image. The avatar is re-encoded when you upload it, which removes its metadata (such as camera or location details).",
+          "security": "Security data: if you turn on two-step verification, the secret of your authenticator app (stored encrypted) and your recovery codes (stored only as hashes); if you create a personal API key, the key (stored only as a hash).",
+          "sessions": "Signed-in devices: for each sign-in, an approximate network address (a shortened IP address), a device label (browser and system), when it started and when it was last used, so you can review your devices and sign them out.",
+          "content": "Your content: your card collection, decks, wishlists, price alerts, storage locations, the products you own and your interface preferences."
+        },
+        "after": {
+          "p1": "We use this data only to run the service for you: to sign you in, keep your account secure and show you your own collection, decks and lists. It is not sold, not shared and not used for advertising."
+        }
+      },
+      "cookies": {
+        "title": "Cookies and browser storage",
+        "text": {
+          "p1": "Rift Manager uses only what is strictly necessary for it to work:"
+        },
+        "list": {
+          "session": "A session cookie that keeps you signed in.",
+          "remember": "A remember cookie, only when you tick \"Remember me on this device\" at sign-in; it keeps you signed in on that device for up to 30 days.",
+          "csrf": "A security token that protects your actions against requests sent by other sites (CSRF).",
+          "storage": "Your browser's local storage keeps a copy of your interface preferences and a note that you are signed in, so the app opens quickly, also offline. The installed app keeps its own files in the browser cache."
+        },
+        "after": {
+          "p1": "No tracking, analytics or advertising cookies are used, and the app loads no third-party scripts or fonts: the fonts are part of the app."
+        }
+      },
+      "logs": {
+        "title": "Logs",
+        "text": {
+          "p1": "The server writes one line for each request: the time, the method, the address of the page without its query string, the result status and a request id. These lines contain no cookies, passwords, tokens or e-mail addresses, and they are kept for 30 days.",
+          "p2": "The web server in front of the app (the reverse proxy) keeps its own access logs for 14 days, including your IP address. Logs are used only to keep the service running and secure."
+        }
+      },
+      "backups": {
+        "title": "Backups",
+        "text": {
+          "p1": "The database is backed up every night and those copies are kept for 14 days. Under the newer backup schedule there are 7 daily, 4 weekly and 6 monthly copies, so a copy can be up to about six months old. Backups may be encrypted and copied to a second place controlled by the administrator.",
+          "p2": "Data you delete, or that the administrator deletes for you, stays in the existing backups until they expire."
+        }
+      },
+      "third": {
+        "title": "Third parties",
+        "text": {
+          "p1": "No user data is sent to third parties.",
+          "p2": "Card prices come from Cardmarket's price files and card data from Riot Games' public card gallery. The server downloads them; nothing about you is sent to Cardmarket or Riot Games. The app does not send e-mails."
+        }
+      },
+      "rights": {
+        "title": "Your rights and how to ask",
+        "text": {
+          "p1": "You can see and change most of your data yourself: your profile and e-mail address in your account, your signed-in devices in its Security section, and your collection, decks and lists in the app. You can export your collection as a CSV file.",
+          "p2": "To get a copy of your data, have it corrected, or ask anything about it, contact the administrator at {{contact}}."
+        }
+      },
+      "deletion": {
+        "title": "Deleting your account",
+        "text": {
+          "p1": "There is no self-service account deletion yet. To delete your account, ask the administrator at {{contact}}: the account and its data are removed by hand. Copies in backups disappear when those backups expire."
+        }
+      },
+      "security": {
+        "title": "Security",
+        "text": {
+          "p1": "Passwords are stored only as hashes. Two-step verification is optional; when it is on, its secret is stored encrypted. You can see and end your signed-in sessions at any time.",
+          "p2": "There is no password reset by e-mail: if you lose your password or your two-step verification, the administrator resets it on request."
+        }
+      },
+      "children": {
+        "title": "Children",
+        "text": {
+          "p1": "[Minimum age and parental consent: to be decided by the owner.]"
+        }
+      },
+      "changes": {
+        "title": "Changes to this notice",
+        "text": {
+          "p1": "This notice may change. The \"Last updated\" date at the top shows when it last changed."
+        }
+      }
+    }
+  },
+  "terms": {
+    "title": "Terms of use",
+    "intro": "These terms apply to anyone who uses Rift Manager.",
+    "sections": {
+      "service": {
+        "title": "The service",
+        "text": {
+          "p1": "Rift Manager is a free, personal, non-commercial hobby service for managing a Riftbound card collection, decks and wishlists. There are no payments, subscriptions or paid features."
+        }
+      },
+      "account": {
+        "title": "Your account",
+        "text": {
+          "p1": "Keep your password, recovery codes and API key safe, and do not share your account. Tell the administrator at {{contact}} if you think someone else has used it."
+        }
+      },
+      "rules": {
+        "title": "Rules of use",
+        "text": {
+          "p1": "When you use Rift Manager, do not:"
+        },
+        "list": {
+          "disrupt": "try to break into, overload or disrupt the service, or get around its limits;",
+          "others": "try to reach other users' accounts or data;",
+          "content": "upload or write anything unlawful, offensive or not yours to share (for example in your avatar, profile or deck names);",
+          "api": "use your personal API key for anything other than reading your own data."
+        }
+      },
+      "blocking": {
+        "title": "Blocking accounts",
+        "text": {
+          "p1": "The administrator may block or remove accounts that break these rules or put the service at risk."
+        }
+      },
+      "prices": {
+        "title": "Prices",
+        "text": {
+          "p1": "Prices are informative only. They come from Cardmarket's price data, can be delayed, incomplete or wrong, and are not an offer to buy or sell. Rift Manager is not affiliated with Cardmarket."
+        }
+      },
+      "riot": {
+        "title": "Riot Games",
+        "text": {
+          "p1": "$t(legal:riotDisclaimer)",
+          "p2": "Card names, card images and other Riftbound assets belong to Riot Games."
+        }
+      },
+      "warranty": {
+        "title": "No warranty",
+        "text": {
+          "p1": "The service is provided as it is, without any warranty. It may change, be unavailable or stop at any time, and data may be lost: keep your own export of your collection.",
+          "p2": "[Limitation of liability and governing law: to be decided by the owner.]"
+        }
+      },
+      "changes": {
+        "title": "Changes to these terms",
+        "text": {
+          "p1": "These terms may change. The \"Last updated\" date at the top shows when they last changed."
+        }
+      },
+      "contact": {
+        "title": "Contact",
+        "text": {
+          "p1": "Questions about these terms: {{contact}}."
+        }
+      }
+    }
+  },
+  "about": {
+    "title": "About Rift Manager",
+    "intro": "Rift Manager is a free, fan-made web app to manage a Riftbound trading card game collection, decks, wishlists and prices.",
+    "sections": {
+      "riot": {
+        "title": "Riot Games",
+        "text": {
+          "p1": "$t(legal:riotDisclaimer)",
+          "p2": "Card names, card images, the map background and other Riftbound assets belong to Riot Games."
+        }
+      },
+      "cardmarket": {
+        "title": "Cardmarket",
+        "text": {
+          "p1": "Prices come from Cardmarket's price data and are shown as information only. Rift Manager is not affiliated with Cardmarket."
+        }
+      },
+      "contact": {
+        "title": "Contact",
+        "text": {
+          "p1": "Contact: {{contact}}."
+        }
+      },
+      "software": {
+        "title": "Open-source software",
+        "text": {
+          "p1": "Rift Manager is built with open-source software. Its fonts, Manrope and Space Grotesk, are used under the SIL Open Font License 1.1:"
+        }
+      }
+    }
+  }
+}
