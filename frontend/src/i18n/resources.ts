@@ -7,6 +7,7 @@ import enCommon from './locales/en/common.json';
 import enDecks from './locales/en/decks.json';
 import enEnums from './locales/en/enums.json';
 import enErrors from './locales/en/errors.json';
+import enLegal from './locales/en/legal.json';
 import enLocations from './locales/en/locations.json';
 import enNav from './locales/en/nav.json';
 import enPrefs from './locales/en/prefs.json';
@@ -33,6 +34,7 @@ export const resources = {
     decks: enDecks,
     wishlists: enWishlists,
     account: enAccount,
+    legal: enLegal,
   },
 };
 
@@ -51,5 +53,6 @@ export const NAMESPACES = [
   'decks',
   'wishlists',
   'account',
+  'legal',
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];

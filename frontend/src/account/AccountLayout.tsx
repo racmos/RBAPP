@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router';
+import { LegalLinks } from '@/legal';
 import { up } from '@/lib/breakpoints';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { AccountSidebar } from './AccountNav';
@@ -20,6 +21,8 @@ export function AccountLayout() {
         <ReauthProvider>
           <Outlet />
         </ReauthProvider>
+        {/* F12-h S2.8: the legal pages, one small link row under every section. */}
+        <LegalLinks className={styles.legal} />
       </div>
     </div>
   );

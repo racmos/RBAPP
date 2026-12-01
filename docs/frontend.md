@@ -1095,7 +1095,8 @@ manifest as `application/manifest+json`.
 another name, id, scope or start URL, when an icon is missing or its PNG size differs from the
 declared one, when `index.html` lacks the manifest link, `theme-color`, the title or the apple
 tags, when the precache lacks `index.html` or a background image or lists an API URL, when a route
-is registered for the API, and when `altcha` ends up in the entry chunk.
+is registered for the API, when `altcha` ends up in the entry chunk, and when a font licence file is
+missing (F12-h, see "Legal pages (F12-h)").
 
 ### Icons
 
@@ -1623,3 +1624,42 @@ and the plugin adds `manifest.webmanifest` (no `includeAssets`, `includeManifest
 The production build writes `dist/.vite/manifest.json` (`build.manifest`). It lists the
 chunks and what imports what; `altcha` must appear only behind the dynamic import of
 `src/auth/RegisterPage.tsx`, never in the entry chunk of `/login`.
+
+## Legal pages (F12-h)
+
+**Drafts.** `/riftbound/app/legal/privacy` (Privacy notice), `/legal/terms` (Terms of use) and
+`/legal/about` (About Rift Manager; `/legal` opens the privacy notice) are public: the routes have no
+loader, make no API call and render outside the app shell (`src/legal/LegalLayout.tsx`: a
+"Back to Rift Manager" link, the wordmark, the "Legal pages" navigation, the draft note, the page), so
+signed-in and anonymous readers see the same page. A 401 from any call while one is open never sends the
+reader to sign in (`src/app/unauthorized.ts`). Flask needs nothing new: `spa_bp` already answers every
+extension-less path under `/riftbound/app/` with `index.html`.
+
+- English only (owner feedback S21; the README's "ES/EN" is superseded). Text: the `legal` namespace
+  (`src/i18n/locales/en/legal.json`): per page `title`, `intro` and `sections` (`title`, `text`
+  paragraphs, an optional `list`, `after` paragraphs), rendered in catalog order by
+  `src/legal/LegalPage.tsx`. The Riot disclaimer is one key (`riotDisclaimer`, nested with
+  `$t(legal:riotDisclaimer)`); the contact is interpolated as `{{contact}}`.
+- One file to finalise them, `src/legal/legalConfig.ts`: `LEGAL_DRAFT` (the note "Draft: not legal advice
+  and not reviewed. Replace before go-live." on every page), `LEGAL_LAST_UPDATED` (ISO date, shown as
+  "Last updated: 1 Dec 2026") and `LEGAL_CONTACT` (today `[contact e-mail to be set by the owner]`).
+- Links: the auth panel (sign in, two-step, sign up) and the account area (`/account/*`) end with a small
+  "Legal" link row (`src/legal/LegalLinks.tsx`); the sign-up form says "By creating an account you agree
+  to the Terms of use and the Privacy notice." (`auth:register.agree`, both linked).
+- Fonts: the OFL 1.1 texts of Manrope and Space Grotesk are `public/licenses/OFL-Manrope.txt` and
+  `OFL-SpaceGrotesk.txt` (copied unchanged from the fontsource packages; copy again when a font package
+  is updated), shipped as `/riftbound/app/licenses/...` and linked from About. The service worker never
+  answers them with the shell (the navigation denylist skips paths with an extension). `check:dist` fails
+  with `licenses/<file> is missing (the font licence must ship with the build)` or
+  `licenses/<file> is not the SIL Open Font License 1.1 text`.
+- `VITE_LEGAL_FINAL=1` (read by `scripts/check-dist.mjs` from the environment, not by the app): with it,
+  `npm run check:dist` fails with `<file>: still contains the legal contact placeholder
+  (VITE_LEGAL_FINAL=1)` for every built HTML/CSS/JS file that still contains the placeholder. Unset (today)
+  it checks nothing, so CI stays green while the pages are drafts. At go-live the owner sets it in the CI
+  job and on the build host.
+
+Before go-live (owner; also in `docs/knowledge/ops-runbook.md` → "Legal pages before go-live (F12-h)"):
+replace the texts with the approved ones, set `LEGAL_CONTACT`, `LEGAL_LAST_UPDATED` and
+`LEGAL_DRAFT = false`, decide the placeholders `[Minimum age and parental consent: ...]` and
+`[Limitation of liability and governing law: ...]`, confirm the retention sentences, then
+`VITE_LEGAL_FINAL=1 npm run build && VITE_LEGAL_FINAL=1 npm run check:dist`.

@@ -3,6 +3,9 @@ import type { DataRouter } from 'react-router';
 import { resetToAnonymous } from '@/auth/signOut';
 
 const ANONYMOUS_SCREENS = new Set(['/login', '/register']);
+/** The public legal pages (F12-h S2.10): a 401 there never sends the reader to sign in. */
+const isAnonymousScreen = (path: string): boolean =>
+  ANONYMOUS_SCREENS.has(path) || path === '/legal' || path.startsWith('/legal/');
 
 /**
  * What a 401 from any API call does (FAUTH-7): drop everything of the user and go to
@@ -15,7 +18,7 @@ export function createUnauthorizedHandler(
   let handling = false;
   return () => {
     const { pathname, search } = router.state.location;
-    if (handling || ANONYMOUS_SCREENS.has(stripBasename(router, pathname))) return;
+    if (handling || isAnonymousScreen(stripBasename(router, pathname))) return;
     handling = true;
     resetToAnonymous(queryClient);
     const next = pathname.startsWith(basenameOf(router)) ? pathname : basenameOf(router) + pathname;

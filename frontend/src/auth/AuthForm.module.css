@@ -68,6 +68,18 @@
     outline-offset: 2px;
   }
 
+  /* F12-h S2.8: the terms and privacy notice the sign-up accepts. */
+  .agree {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+
+  .agree a {
+    color: var(--accent-bright);
+    text-underline-offset: 3px;
+  }
+
   .footer {
     margin: 20px 0 0;
     color: var(--muted);
