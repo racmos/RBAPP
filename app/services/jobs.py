@@ -5,8 +5,14 @@ Overlap safety: the partial unique index `ux_rbjobs_active_kind` allows one
 active job per kind, `claim_next` claims with a conditional UPDATE so two
 runners never get the same job, and the systemd unit wraps the runner in
 `flock -n`. Every timestamp comes from `clock.utcnow()`.
+
+Heartbeats (F12-e S3, F12-R19): after a job of a registered kind is recorded `success`, one GET
+to `HEARTBEAT_URL_<KIND>` when that environment variable is set (http/https only, 5 s). A failed
+ping is one log line without the URL; it never changes the job or stops the runner.
 """
 import logging
+import os
+import urllib.request
 from datetime import datetime, time, timedelta
 
 import sqlalchemy as sa
@@ -21,6 +27,9 @@ logger = logging.getLogger(__name__)
 
 # Timeout of a running job whose kind is no longer registered.
 UNKNOWN_KIND_TIMEOUT_SECONDS = 3600
+
+HEARTBEAT_ENV_PREFIX = 'HEARTBEAT_URL_'
+HEARTBEAT_TIMEOUT_SECONDS = 5
 
 
 class UnknownJobKind(Exception):
@@ -159,6 +168,34 @@ def _run(job: RbJob) -> None:
         _finish(job, 'success', result=result)
     except Exception as exc:            # e.g. a result that is not JSON
         _fail(job_id, kind_name, exc)
+        return
+    _heartbeat(kind.name)
+
+
+def _heartbeat_open(url: str, timeout: float) -> int:
+    """One GET; the status code. Replaced by a fake in the tests."""
+    request = urllib.request.Request(url, method='GET',
+                                     headers={'User-Agent': 'rift-manager-jobs'})
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310 - http(s) only, checked by _heartbeat
+        return response.status
+
+
+def _heartbeat(kind: str) -> None:
+    """Ping `HEARTBEAT_URL_<KIND>` after a success. Never raises; never logs the URL."""
+    try:
+        if registry.get(kind) is None:
+            return
+        url = (os.environ.get(HEARTBEAT_ENV_PREFIX + kind.upper()) or '').strip()
+        if not url:
+            return
+        if not url.lower().startswith(('http://', 'https://')):
+            logger.warning('heartbeat ignored kind=%s reason=not_http', kind)
+            return
+        status = _heartbeat_open(url, HEARTBEAT_TIMEOUT_SECONDS)
+        if not 200 <= int(status) < 300:
+            logger.warning('heartbeat failed kind=%s error=HTTPStatus%s', kind, int(status))
+    except Exception as exc:  # noqa: BLE001 - a missed ping is the alert, never a job failure
+        logger.warning('heartbeat failed kind=%s error=%s', kind, type(exc).__name__)
 
 
 def run_pending() -> list[RbJob]:

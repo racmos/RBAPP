@@ -1,0 +1,27 @@
+# Alert unit (F12-e): posts "<unit> failed" through scripts/alert.py send. The
+# other units start it with OnFailure=riftbound-alert@%n.service, so the
+# instance (%i) is the full name of the unit that failed.
+# Template: user, paths and environment file are the same placeholders as
+# docs/riftbound.service; adapt them to the server. The environment file holds
+# ALERT_WEBHOOK_URL (and optionally ALERT_WEBHOOK_FORMAT, ALERT_DEDUP_MINUTES);
+# without it the alert is one line in the journal of this unit and nothing is
+# sent. The de-duplication state lives in the state folder below (shared with
+# riftbound-check-host.service); an RB_STATE_DIR in the environment file wins.
+# No OnFailure= here: a failing alert must not start another alert.
+# Install, test and rollback: docs/knowledge/ops-runbook.md -> "Monitoring and
+# alerts (F12-e)".
+[Unit]
+Description=Riftbound alert: %i failed
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/riftbound
+StateDirectory=rbapp
+StateDirectoryMode=0700
+Environment="RB_STATE_DIR=/var/lib/rbapp"
+EnvironmentFile=/etc/riftbound/riftbound.env
+ExecStart=/var/www/riftbound/venv/bin/python /var/www/riftbound/scripts/alert.py send --severity fail --title "%i failed" --message "The systemd unit %i failed. Check: journalctl -u %i -n 50 --no-pager"

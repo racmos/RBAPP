@@ -6,6 +6,9 @@
 [Unit]
 Description=Queue the Riftbound session purge
 After=network.target
+# A failure posts an alert (F12-e, docs/knowledge/ops-runbook.md ->
+# "Monitoring and alerts (F12-e)").
+OnFailure=riftbound-alert@%n.service
 
 [Service]
 Type=oneshot

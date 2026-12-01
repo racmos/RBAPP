@@ -1,0 +1,33 @@
+# Host checks (F12-e): scripts/check_host.py --alert, started every hour by
+# riftbound-check-host.timer: disk usage, newest backup, last successful
+# daily_prices job, stuck jobs, certificate expiry, rbapp.service and the
+# health endpoint; every WARN/FAIL line goes to the alert webhook (de-duplicated
+# per check, ALERT_DEDUP_MINUTES).
+# Template: user, paths and environment file are the same placeholders as
+# docs/riftbound.service; adapt them to the server. Replace <APP_URL> with the
+# base URL the app answers on from this host (the Gunicorn bind, scheme
+# included) and <PUBLIC_HOST> with the public host name whose certificate the
+# proxy serves; add one --data-dir per image folder on another filesystem;
+# --service when the app unit is not rbapp.service. The environment file
+# holds RB_BACKUP_DIR, BACKUP_ENCRYPTION_RECIPIENT and the ALERT_* lines.
+# Exit 1 = a FAIL that the script already alerted: success for systemd. Exit 2
+# (bad options) and 3 (an alert not delivered, a crash) start the alert unit.
+# Install and rollback: docs/knowledge/ops-runbook.md -> "Monitoring and
+# alerts (F12-e)".
+[Unit]
+Description=Riftbound host checks (disk, backups, jobs, certificate, service, health)
+After=network-online.target
+Wants=network-online.target
+OnFailure=riftbound-alert@%n.service
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/riftbound
+StateDirectory=rbapp
+StateDirectoryMode=0700
+Environment="RB_STATE_DIR=/var/lib/rbapp"
+EnvironmentFile=/etc/riftbound/riftbound.env
+SuccessExitStatus=1
+ExecStart=/var/www/riftbound/venv/bin/python /var/www/riftbound/scripts/check_host.py --alert --data-dir /var/www/riftbound --url <APP_URL> --cert-host <PUBLIC_HOST>

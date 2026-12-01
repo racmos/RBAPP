@@ -1,0 +1,19 @@
+
+# Alert webhook (F12-e): Discord or generic JSON.
+# Empty = alerts only in the journal. Never logged.
+ALERT_WEBHOOK_URL=
+# discord (default) or generic.
+ALERT_WEBHOOK_FORMAT=
+# Same alert again only after N minutes (default
+# 60; 0 = always).
+ALERT_DEDUP_MINUTES=
+# Alert state folder; empty = ~/.local/state/rbapp.
+RB_STATE_DIR=
+# Job heartbeats (F12-e): GET after each successful
+# job of the kind; empty = off. Never logged.
+HEARTBEAT_URL_DAILY_PRICES=
+HEARTBEAT_URL_RIOT_SYNC=
+HEARTBEAT_URL_VALUE_SNAPSHOT=
+HEARTBEAT_URL_PRODUCTS_REFRESH=
+HEARTBEAT_URL_PRICE_ALERTS=
+HEARTBEAT_URL_SESSIONS_PURGE=

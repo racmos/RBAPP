@@ -5,6 +5,9 @@
 [Unit]
 Description=Riftbound job runner (flask jobs run-pending)
 After=network.target
+# A failure posts an alert (F12-e, docs/knowledge/ops-runbook.md ->
+# "Monitoring and alerts (F12-e)").
+OnFailure=riftbound-alert@%n.service
 
 [Service]
 Type=oneshot

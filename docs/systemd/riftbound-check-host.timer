@@ -1,0 +1,12 @@
+# Host checks every hour at minute 10 (F12-e), away from the jobs of minute 00.
+# Not persistent: a check missed while the host was off is not worth replaying.
+[Unit]
+Description=Riftbound host checks every hour
+
+[Timer]
+OnCalendar=*-*-* *:10:00
+Persistent=false
+Unit=riftbound-check-host.service
+
+[Install]
+WantedBy=timers.target

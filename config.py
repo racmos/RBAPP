@@ -502,7 +502,49 @@ def check_environment(environ: Mapping[str, str], *,
             findings.append(_ok(name))
         except ConfigError as err:
             findings.append(Finding('FAIL', name, str(err)))
-    return env, findings
+    return env, findings + monitoring_findings(environ)
+
+
+HEARTBEAT_ENV_PREFIX = 'HEARTBEAT_URL_'
+ALERT_FORMATS = ('discord', 'generic')
+ALERT_DEDUP_MAX_MINUTES = 10080
+
+
+def _is_http(value: str) -> bool:
+    return value.lower().startswith(('http://', 'https://'))
+
+
+def monitoring_findings(environ: Mapping[str, str]) -> list[Finding]:
+    """F12-e S3.4: the alert and heartbeat variables of scripts/alert.py, scripts/check_host.py
+    and the job runner, as information: OK or WARN, never FAIL (the app does not need them).
+    Names only: never a URL or a value."""
+    findings = []
+    url = (environ.get('ALERT_WEBHOOK_URL') or '').strip()
+    if not url:
+        findings.append(_ok('ALERT_WEBHOOK_URL', 'not set: alerts only in the journal'))
+    elif _is_http(url):
+        findings.append(_ok('ALERT_WEBHOOK_URL', 'set'))
+    else:
+        findings.append(Finding('WARN', 'ALERT_WEBHOOK_URL',
+                                'ALERT_WEBHOOK_URL must start with https:// or http://'))
+    fmt = (environ.get('ALERT_WEBHOOK_FORMAT') or '').strip().lower()
+    findings.append(_ok('ALERT_WEBHOOK_FORMAT') if not fmt or fmt in ALERT_FORMATS else Finding(
+        'WARN', 'ALERT_WEBHOOK_FORMAT', 'ALERT_WEBHOOK_FORMAT must be discord or generic'))
+    dedup = (environ.get('ALERT_DEDUP_MINUTES') or '').strip()
+    valid = not dedup or (dedup.isdigit() and int(dedup) <= ALERT_DEDUP_MAX_MINUTES)
+    findings.append(_ok('ALERT_DEDUP_MINUTES') if valid else Finding(
+        'WARN', 'ALERT_DEDUP_MINUTES',
+        f'ALERT_DEDUP_MINUTES must be a whole number from 0 to {ALERT_DEDUP_MAX_MINUTES}'))
+    good, bad = [], []
+    for name in sorted(environ):
+        value = (environ.get(name) or '').strip()
+        if name.startswith(HEARTBEAT_ENV_PREFIX) and value:
+            (good if _is_http(value) else bad).append(name)
+    for name in bad:
+        findings.append(Finding('WARN', name, f'{name} must start with https:// or http://'))
+    kinds = ', '.join(n[len(HEARTBEAT_ENV_PREFIX):] for n in good)
+    findings.append(_ok(f'{HEARTBEAT_ENV_PREFIX}<KIND>', f'set: {kinds}' if kinds else 'none set'))
+    return findings
 
 
 def engine_options(db_uri: Optional[str]) -> dict[str, Any]:

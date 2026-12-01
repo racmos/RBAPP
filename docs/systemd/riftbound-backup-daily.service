@@ -3,13 +3,14 @@
 # docs/riftbound.service; adapt them to the server. The environment file must
 # hold the settings the script reads: RB_BACKUP_DIR and the BACKUP_*
 # variables (database: db_backup.py reads DATABASE_URL as it does today).
-# Alerts: OnFailure= and the alert unit come with F12-e (not here yet).
+# Alerts: OnFailure= starts riftbound-alert@.service (F12-e).
 # Install, switch from riftbound-backup.timer and rollback:
 # docs/knowledge/ops-runbook.md -> "Backups (F12-d)".
 [Unit]
 Description=Riftbound daily backup (database, optional encryption and off-site copy)
 After=network-online.target
 Wants=network-online.target
+OnFailure=riftbound-alert@%n.service
 
 [Service]
 Type=oneshot
