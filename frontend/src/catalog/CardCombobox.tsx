@@ -256,7 +256,7 @@ export function CardCombobox({
                       <span>
                         {card.set_id} · #{card.card_id}
                       </span>
-                      <span>{typeLabel(card.supertype, card.type)}</span>
+                      <span>{typeLabel(card.supertype, card.type, card.types)}</span>
                       <DomainPips domains={card.domains} size={14} />
                     </span>
                   </span>

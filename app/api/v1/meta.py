@@ -13,7 +13,7 @@ from app.schemas.profile_domain import COUNTRY_CODES
 from app.schemas.game_domain import (CARD_TYPES, CONDITIONS, DECK_RULES, DOMAINS, GAME_MODES,
                                      LANGUAGES, RARITIES, SUPERTYPES)
 from app.services.captcha import get_captcha_provider
-from app.services.catalog import parse_domains, sets_newest_first, type_facets
+from app.services.catalog import filter_types, parse_domains, sets_newest_first, type_facets
 
 
 @api_v1.get('/health')
@@ -71,11 +71,11 @@ def meta_game():
 
     # Base values only (owner feedback S18): "Champion Unit" is type Unit and supertype
     # Champion, "Body Chaos" is Body and Chaos, a bare "Token" is supertype Token.
+    # A two-type card ("Unit Gear") offers each of its types, as the `GET /cards` filter does.
     types, supertypes = set(), set()
     for raw in _distinct(RbCard.rbcar_type):
-        card_type, words = type_facets(raw)
-        if card_type:
-            types.add(card_type)
+        _card_type, words = type_facets(raw)
+        types.update(filter_types(raw))
         supertypes.update(words)
     domains = {domain for raw in _distinct(RbCard.rbcar_domain)
                for domain in parse_domains(raw)}

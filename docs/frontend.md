@@ -1229,6 +1229,14 @@ Page-level catalog code lives in `frontend/src/catalog/` (one folder per screen,
   each upcoming one (`active: false`) as a separate gold notice (`role="note"`, clock icon):
   "Banned in 1v1 from 23 Nov 2026" plus its reason; one column below 860 px, two from
   860 px, three from 1240 px (widths only from `src/lib/breakpoints.ts`).
+- Two-type cards (owner decision 2026-12-02): a card stored as "Unit Gear" has `type` Unit (the
+  primary one) and `types` `['Unit', 'Gear']` (`CardSummary.types`). `useEnumLabel().typeLabel(
+  supertype, type, types)` and `typesLabel(type, types)` write every type in the stored order, so
+  the card detail (header and Attributes), the catalog list, grid placeholder, table, preview and
+  the card search show "Unit Gear" ("Champion Unit Gear" with a supertype). `GET /cards` lists the
+  card under both type filters (Unit and Gear), so the catalog filters and the deck card browser
+  find it under either. `CardMini`, the deck rows and the deck stats keep the primary type: a
+  `Unit Gear` card is grouped and counted once, under Unit.
 - `CardCombobox` — reusable card picker (`import { CardCombobox } from '@/catalog'`). ARIA 1.2
   editable combobox with list autocomplete: it searches `GET /cards` as you type (2 or more
   characters, 250 ms debounce, `sort=name`, `per_page=20`, the previous request aborted, results
@@ -1376,7 +1384,9 @@ feedback in the deck editor; the server stays authoritative. Import it through `
   it to every function that needs it. `DEFAULT_RULES` is for tests only (a test fails when a non-test
   file uses it, and another keeps it equal to the backend `DECK_RULES`, `GAME_MODES`, `DOMAINS`).
 - `Cards` is a `Map` keyed by `cardKey({set, id})`; build it with `makeCards([[ref, card], ...])`. Any
-  `CardSummary` works as a card; map order matters only to `autoRunes` (first rune of a colour).
+  `CardSummary` works as a card; map order matters only to `autoRunes` (first rune of a colour). A
+  two-type card ("Unit Gear", 2026-12-02) reaches the rules with its primary `type` (Unit), so it
+  fits, counts and takes one slot as that one type (shared cases `*-unit-gear*`).
 - Names: `nameKey` = Python `name_key` with `toLocaleLowerCase('en')` for `casefold()` and Python's
   whitespace set for `split()`; names compare by code point (not UTF-16 units, never `localeCompare`).
   `casefold` and `toLocaleLowerCase('en')` differ only for a few characters no card uses today (`ß`,

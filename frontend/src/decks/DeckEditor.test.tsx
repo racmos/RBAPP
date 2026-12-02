@@ -297,6 +297,7 @@ describe('Deck editing at 390 px (F5-h stage 2)', () => {
       type: 'Legend',
       supertype: null,
       type_raw: 'Legend',
+      types: ['Legend'],
       domains: ['Fury'],
       tags: ['Ayla'],
     };

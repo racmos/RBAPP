@@ -17,7 +17,8 @@ export type DeckContent = {
   workbench: readonly DeckLine[];
 };
 
-/** The `CardSummary` fields the rules read; extra keys are ignored. */
+/** The `CardSummary` fields the rules read; extra keys are ignored. A two-type card
+ * ("Unit Gear", 2026-12-02) has its primary `type` (Unit): one type, one slot. */
 export type Card = {
   name: string;
   type?: string | null;

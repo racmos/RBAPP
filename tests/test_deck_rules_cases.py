@@ -3,18 +3,20 @@ against the Python engine (`app/services/deck_rules.py`). The TypeScript port (F
 the same file; the cases are the contract between the two.
 
 File shape: `{"catalog": [card], "cases": [case]}`. A card is `{set, id, name, type,
-supertype, domains, tags}` (the `CardSummary` fields the rules read). A case is `{id,
-description, op, mode?, deck, catalog, bans?, args, expected}`: `catalog` lists the
-`"<set>-<id>"` keys of the cards the engine receives, in that order (auto_runes picks the
-first rune of a colour in catalog order).
+supertype, domains, tags}` (the `CardSummary` fields the rules read), plus `type_raw` on
+the two-type cards (2026-12-02: the stored type, whose parsing gives `type` and `supertype`).
+A case is `{id, description, op, mode?, deck, catalog, bans?, args, expected}`: `catalog`
+lists the `"<set>-<id>"` keys of the cards the engine receives, in that order (auto_runes
+picks the first rune of a colour in catalog order).
 """
 import json
 from pathlib import Path
 
 import pytest
 
+from app.models import RbCard
 from app.schemas.game_domain import GAME_MODES
-from app.services import deck_rules
+from app.services import catalog, deck_rules
 
 CASES_PATH = Path(__file__).parent / 'fixtures' / 'deck_rules_cases.json'
 
@@ -101,3 +103,16 @@ def test_every_hard_rule_at_its_boundary():
     assert seen == set(deck_rules.HARD_RULES)
     empty = [case for case in CASES if case['op'] == 'hard_limits' and not case['expected']]
     assert len(empty) >= len(deck_rules.HARD_RULES)
+
+
+def test_two_type_cards_parse_as_the_cases_say():
+    """The two-type cards of the file (stored `type_raw`, owner decision 2026-12-02) are the
+    cards `catalog.rules_card` builds from that stored type: the primary type, one slot."""
+    two = [card for card in DATA['catalog'] if 'type_raw' in card]
+    assert {card['type_raw'] for card in two} >= {'Unit Gear', 'Champion Unit Gear'}
+    for card in two:
+        row = RbCard(rbcar_rbset_id=card['set'], rbcar_id=card['id'], rbcar_name=card['name'],
+                     rbcar_type=card['type_raw'], rbcar_domain=' '.join(card['domains']),
+                     rbcar_tags=', '.join(card['tags']))
+        assert catalog.rules_card(row) == {key: card[key] for key in (
+            'name', 'type', 'supertype', 'domains', 'tags')}, card['id']

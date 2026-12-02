@@ -131,14 +131,16 @@ def test_card_summary_shape_order_and_values(app):
                                                               date(2026, 9, 18), None)}},
         owned={'total': 2, 'foil': 1})
     assert list(summary) == ['set_id', 'card_id', 'key', 'number', 'name', 'domains',
-                             'type', 'supertype', 'type_raw', 'tags', 'energy', 'power',
-                             'might', 'rarity', 'artist', 'image_src', 'image_thumb_src',
-                             'foilable', 'is_base', 'price', 'bans', 'owned']
+                             'type', 'supertype', 'type_raw', 'types', 'tags', 'energy',
+                             'power', 'might', 'rarity', 'artist', 'image_src',
+                             'image_thumb_src', 'foilable', 'is_base', 'price', 'bans',
+                             'owned']
     assert summary['key'] == 'OGN-79a'
     assert summary['number'] == 79
     assert summary['domains'] == ['Chaos', 'Fury']
     assert (summary['type'], summary['supertype']) == ('Unit', 'Champion')
     assert summary['type_raw'] == 'Champion Unit'
+    assert summary['types'] == ['Unit']  # two-type cards (2026-12-02), additive
     assert summary['tags'] == ['Jinx', 'Zaun']
     assert summary['image_src'] == '/riftbound/media/cards/ogn/ogn_79a.png'
     assert summary['image_thumb_src'] is None

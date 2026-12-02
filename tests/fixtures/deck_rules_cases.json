@@ -160,7 +160,9 @@
     {"set": "WBX", "id": "98", "name": "Workbench Card 098", "type": "Spell", "supertype": null, "domains": ["Colorless"], "tags": []},
     {"set": "WBX", "id": "99", "name": "Workbench Card 099", "type": "Spell", "supertype": null, "domains": ["Colorless"], "tags": []},
     {"set": "WBX", "id": "100", "name": "Workbench Card 100", "type": "Spell", "supertype": null, "domains": ["Colorless"], "tags": []},
-    {"set": "WBX", "id": "101", "name": "Workbench Card 101", "type": "Spell", "supertype": null, "domains": ["Colorless"], "tags": []}
+    {"set": "WBX", "id": "101", "name": "Workbench Card 101", "type": "Spell", "supertype": null, "domains": ["Colorless"], "tags": []},
+    {"set": "VEN", "id": "58", "name": "Patched Porobot", "type": "Unit", "supertype": null, "type_raw": "Unit Gear", "domains": ["Colorless"], "tags": []},
+    {"set": "VEN", "id": "301", "name": "Riven, Patchwork Blade", "type": "Unit", "supertype": "Champion", "type_raw": "Champion Unit Gear", "domains": ["Chaos"], "tags": ["Riven"]}
   ],
   "cases": [
     {
@@ -7032,6 +7034,89 @@
       "catalog": [],
       "args": {"names": ["not so fast!", "Not So Fast", "NOT SO FAST", "Not  So fast"]},
       "expected": ["NOT SO FAST", "Not  So fast", "Not So Fast", "not so fast!"]
+    },
+    {
+      "id": "validate-unit-gear-main-legal-1v1",
+      "description": "Two-type cards (owner 2026-12-02): the real deck with Defy (2) swapped for 2 Patched Porobot (Unit Gear, primary type Unit) stays legal; each copy takes one main deck slot (39).",
+      "op": "validate",
+      "mode": "1v1",
+      "deck": {"v": 2, "legend": {"set": "OGN", "id": "301"}, "champion": {"set": "OGN", "id": "302"}, "main": [{"set": "OGN", "id": "10", "qty": 3}, {"set": "OGN", "id": "11", "qty": 3}, {"set": "OGN", "id": "12", "qty": 3}, {"set": "OGN", "id": "13", "qty": 3}, {"set": "OGN", "id": "14", "qty": 3}, {"set": "OGN", "id": "15", "qty": 3}, {"set": "OGN", "id": "16", "qty": 3}, {"set": "VEN", "id": "58", "qty": 2}, {"set": "OGN", "id": "18", "qty": 2}, {"set": "OGN", "id": "19", "qty": 2}, {"set": "OGN", "id": "20", "qty": 2}, {"set": "OGN", "id": "21", "qty": 2}, {"set": "OGN", "id": "22", "qty": 2}, {"set": "OGN", "id": "23", "qty": 1}, {"set": "OGN", "id": "24", "qty": 1}, {"set": "OGN", "id": "25", "qty": 1}, {"set": "OGN", "id": "26", "qty": 1}, {"set": "OGN", "id": "27", "qty": 2}], "runes": [{"set": "OGN", "id": "R05", "qty": 7}, {"set": "OGN", "id": "R02", "qty": 5}], "battlefields": [{"set": "OGN", "id": "40"}, {"set": "OGN", "id": "41"}, {"set": "OGN", "id": "42"}], "sideboard": [{"set": "OGN", "id": "28", "qty": 2}, {"set": "OGN", "id": "29", "qty": 2}, {"set": "OGN", "id": "23", "qty": 1}, {"set": "OGN", "id": "24", "qty": 1}, {"set": "OGN", "id": "25", "qty": 1}, {"set": "OGN", "id": "30", "qty": 1}, {"set": "OGN", "id": "31", "qty": 1}, {"set": "OGN", "id": "21", "qty": 1}], "workbench": []},
+      "catalog": ["OGN-301", "OGN-302", "OGN-27", "OGN-30", "OGN-10", "OGN-11", "OGN-12", "OGN-13", "OGN-14", "OGN-15", "OGN-16", "OGN-18", "OGN-19", "OGN-20", "OGN-21", "OGN-22", "OGN-23", "OGN-24", "OGN-25", "OGN-26", "OGN-28", "OGN-29", "OGN-31", "OGN-40", "OGN-41", "OGN-42", "OGN-R02", "OGN-R05", "VEN-58"],
+      "bans": {},
+      "args": {},
+      "expected": {"legal": true, "issues": [], "completeness": {"legend": {"have": 1, "need": 1, "missing": 0}, "champion": {"have": 1, "need": 1, "missing": 0}, "main": {"have": 39, "need": 39, "missing": 0}, "runes": {"have": 12, "need": 12, "missing": 0}, "battlefields": {"have": 3, "need": 3, "missing": 0}, "sideboard": {"have": 10, "need": 10, "missing": 0}}}
+    },
+    {
+      "id": "can_add-unit-gear-into-main",
+      "description": "A Unit Gear card (primary type Unit) fits the main deck.",
+      "op": "can_add",
+      "deck": {"v": 2, "legend": {"set": "OGN", "id": "301"}, "champion": null, "main": [], "runes": [], "battlefields": [], "sideboard": [], "workbench": []},
+      "catalog": ["OGN-301", "VEN-58"],
+      "args": {"card": {"set": "VEN", "id": "58"}, "zone": "main"},
+      "expected": {"ok": true}
+    },
+    {
+      "id": "can_add-unit-gear-fourth-copy",
+      "description": "Three Unit Gear copies in the main deck count 3, not 6: the 4th is the one over the copy limit.",
+      "op": "can_add",
+      "deck": {"v": 2, "legend": {"set": "OGN", "id": "301"}, "champion": null, "main": [{"set": "VEN", "id": "58", "qty": 3}], "runes": [], "battlefields": [], "sideboard": [], "workbench": []},
+      "catalog": ["OGN-301", "VEN-58"],
+      "args": {"card": {"set": "VEN", "id": "58"}, "zone": "sideboard"},
+      "expected": {"ok": false, "code": "copies_over", "params": {"name": "Patched Porobot", "count": 4, "max": 3}}
+    },
+    {
+      "id": "can_add-unit-gear-into-battlefields",
+      "description": "A Unit Gear card is not a Battlefield.",
+      "op": "can_add",
+      "deck": {"v": 2, "legend": {"set": "OGN", "id": "301"}, "champion": null, "main": [], "runes": [], "battlefields": [], "sideboard": [], "workbench": []},
+      "catalog": ["OGN-301", "VEN-58"],
+      "args": {"card": {"set": "VEN", "id": "58"}, "zone": "battlefields"},
+      "expected": {"ok": false, "code": "card_off_identity", "params": {"name": "Patched Porobot", "zone": "battlefields", "reason": "type"}}
+    },
+    {
+      "id": "can_add-unit-gear-into-runes",
+      "description": "A Unit Gear card is not a Rune.",
+      "op": "can_add",
+      "deck": {"v": 2, "legend": {"set": "OGN", "id": "301"}, "champion": null, "main": [], "runes": [], "battlefields": [], "sideboard": [], "workbench": []},
+      "catalog": ["OGN-301", "VEN-58"],
+      "args": {"card": {"set": "VEN", "id": "58"}, "zone": "runes"},
+      "expected": {"ok": false, "code": "card_off_identity", "params": {"name": "Patched Porobot", "zone": "runes", "reason": "type"}}
+    },
+    {
+      "id": "apply_legend-unit-gear",
+      "description": "A Unit Gear card is not a Legend.",
+      "op": "apply_legend",
+      "deck": {"v": 2, "legend": null, "champion": null, "main": [], "runes": [], "battlefields": [], "sideboard": [], "workbench": []},
+      "catalog": ["VEN-58"],
+      "args": {"legend": {"set": "VEN", "id": "58"}},
+      "expected": {"ok": false, "code": "card_off_identity", "params": {"name": "Patched Porobot", "zone": "legend", "reason": "type"}}
+    },
+    {
+      "id": "apply_champion-unit-gear-not-a-champion",
+      "description": "A Unit Gear card without the Champion supertype is not a champion.",
+      "op": "apply_champion",
+      "deck": {"v": 2, "legend": {"set": "OGN", "id": "301"}, "champion": null, "main": [], "runes": [], "battlefields": [], "sideboard": [], "workbench": []},
+      "catalog": ["OGN-301", "VEN-58"],
+      "args": {"champion": {"set": "VEN", "id": "58"}},
+      "expected": {"ok": false, "code": "card_off_identity", "params": {"name": "Patched Porobot", "zone": "champion", "reason": "type"}}
+    },
+    {
+      "id": "apply_champion-champion-unit-gear",
+      "description": "A Champion Unit Gear (primary type Unit) sharing a tag with the legend is a champion.",
+      "op": "apply_champion",
+      "deck": {"v": 2, "legend": {"set": "OGN", "id": "301"}, "champion": null, "main": [], "runes": [], "battlefields": [], "sideboard": [], "workbench": []},
+      "catalog": ["OGN-301", "VEN-301"],
+      "args": {"champion": {"set": "VEN", "id": "301"}},
+      "expected": {"ok": true, "deck": {"v": 2, "legend": {"set": "OGN", "id": "301"}, "champion": {"set": "VEN", "id": "301"}, "main": [], "runes": [], "battlefields": [], "sideboard": [], "workbench": []}}
+    },
+    {
+      "id": "hard_limits-unit-gear-copies-3",
+      "description": "Three Unit Gear copies (one slot each) stay within the copy limit.",
+      "op": "hard_limits",
+      "deck": {"v": 2, "legend": {"set": "OGN", "id": "301"}, "champion": null, "main": [{"set": "VEN", "id": "58", "qty": 3}], "runes": [], "battlefields": [], "sideboard": [], "workbench": []},
+      "catalog": ["OGN-301", "VEN-58"],
+      "args": {},
+      "expected": []
     }
   ]
 }

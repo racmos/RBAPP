@@ -726,7 +726,8 @@ function CardList({
                 <div className={styles.rowMain}>
                   <span className={styles.rowName}>{card.name}</span>
                   <span className={styles.rowMeta}>
-                    {card.set_id} · #{card.card_id} · {typeLabel(card.supertype, card.type)}
+                    {card.set_id} · #{card.card_id} ·{' '}
+                    {typeLabel(card.supertype, card.type, card.types)}
                   </span>
                 </div>
                 <div className={styles.rowPips}>
@@ -754,7 +755,8 @@ function CardList({
                 <div className={styles.rowMain}>
                   <span className={styles.rowName}>{card.name}</span>
                   <span className={styles.rowMeta}>
-                    {card.set_id} · #{card.card_id} · {typeLabel(card.supertype, card.type)}
+                    {card.set_id} · #{card.card_id} ·{' '}
+                    {typeLabel(card.supertype, card.type, card.types)}
                   </span>
                 </div>
                 <div className={styles.rowPips}>

@@ -26,9 +26,12 @@ def _price_as_of() -> str | None:
 def parse_card(card: RbCard, set_rank: dict[str, int]) -> dict:
     """A card as the filters and facets see it: `type`/`supertypes` and `domains` are base
     values ("Champion Unit" is type Unit and supertype Champion, "Body Chaos" is Body and
-    Chaos, a bare "Token" has supertype Token and no type)."""
+    Chaos, a bare "Token" has supertype Token and no type). `type` is the primary type (the
+    collection filters read it); the `GET /cards` type filter and facets read `types`, the
+    types the card is listed under (`catalog.filter_types`: "Unit Gear" under both)."""
     parsed_type, _ = catalog.parse_type(card.rbcar_type)
     facet_type, supertypes = catalog.type_facets(card.rbcar_type)
+    listed_types = catalog.filter_types(card.rbcar_type)
     domains = catalog.parse_domains(card.rbcar_domain)
     tags = catalog.parse_tags(card.rbcar_tags)
     return {
@@ -38,6 +41,8 @@ def parse_card(card: RbCard, set_rank: dict[str, int]) -> dict:
         'ability_lower': (card.rbcar_ability or '').casefold(),
         'type': facet_type,
         'type_lower': (facet_type or '').casefold(),
+        'types': listed_types,
+        'types_lower': {t.casefold() for t in listed_types},
         'supertypes': supertypes,
         'supertypes_lower': {s.casefold() for s in supertypes},
         'domains': domains,
@@ -107,7 +112,7 @@ def _matches(query: CardListQuery, p: dict, prices: dict, bans: dict,
     if query.rarity and p['rarity_lower'] not in {r.casefold() for r in query.rarity}:
         return False
 
-    if query.type and p['type_lower'] not in {t.casefold() for t in query.type}:
+    if query.type and not {t.casefold() for t in query.type} & p['types_lower']:
         return False
 
     if query.supertype:
@@ -258,8 +263,8 @@ def _count_values(facet: str, parsed: list[dict]) -> dict:
                 counts[d] = counts.get(d, 0) + 1
     elif facet == 'type':
         for p in parsed:
-            if p['type'] is not None:
-                counts[p['type']] = counts.get(p['type'], 0) + 1
+            for card_type in p['types']:
+                counts[card_type] = counts.get(card_type, 0) + 1
     elif facet == 'supertype':
         for p in parsed:
             for supertype in p['supertypes']:

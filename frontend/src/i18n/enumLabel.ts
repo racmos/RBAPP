@@ -18,14 +18,23 @@ export function useEnumLabel() {
     [t],
   );
 
-  const typeLabel = useCallback(
-    (supertype: string | null, type: string): string => {
-      const superLabel = supertype ? label('supertype', supertype) : '';
-      const typeLabelValue = label('type', type);
-      return supertype ? `${superLabel} ${typeLabelValue}` : typeLabelValue;
-    },
+  /** The base types of a card as written: both of a two-type card ("Unit Gear", 2026-12-02,
+   * `CardSummary.types`), else the one `type`. */
+  const typesLabel = useCallback(
+    (type: string, types?: readonly string[]): string =>
+      types && types.length > 1
+        ? types.map((value) => label('type', value)).join(' ')
+        : label('type', type),
     [label],
   );
 
-  return { label, typeLabel };
+  const typeLabel = useCallback(
+    (supertype: string | null, type: string, types?: readonly string[]): string => {
+      const typeLabelValue = typesLabel(type, types);
+      return supertype ? `${label('supertype', supertype)} ${typeLabelValue}` : typeLabelValue;
+    },
+    [label, typesLabel],
+  );
+
+  return { label, typeLabel, typesLabel };
 }

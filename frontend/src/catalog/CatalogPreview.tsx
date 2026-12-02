@@ -54,7 +54,7 @@ export function CatalogPreview({ card, items, search }: CatalogPreviewProps) {
       </div>
 
       <p className={styles.eyebrow}>
-        {card.set_id} · #{card.card_id} · {typeLabel(card.supertype, card.type)}
+        {card.set_id} · #{card.card_id} · {typeLabel(card.supertype, card.type, card.types)}
       </p>
 
       {hasPrice && (

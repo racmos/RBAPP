@@ -9,9 +9,11 @@ Nothing here touches Flask, the request or the database: the caller passes the d
   "runes": [line], "battlefields": [ref], "sideboard": [line], "workbench": [line]}` with
   `ref = {"set", "id"}` and `line = {"set", "id", "qty"}`; a missing zone is empty.
 - `cards`: `{(set_id, card_id): card}`, `card` with the `CardSummary` fields `name`, `type`,
-  `supertype` (str|None), `domains` and `tags` (lists). Every card the deck or the call
-  references must be there (`UnknownCard` otherwise). Iteration order matters only to
-  `auto_runes` (first rune of a colour).
+  `supertype` (str|None), `domains` and `tags` (lists). A card with two base types
+  ("Unit Gear", owner decision 2026-12-02) arrives with its primary `type`
+  (`catalog.parse_type`: Unit), so every rule sees that one type and each copy takes one
+  slot. Every card the deck or the call references must be there (`UnknownCard` otherwise).
+  Iteration order matters only to `auto_runes` (first rune of a colour).
 - `bans`: `{name: [modes]}`, names matched with `name_key` (the `ban_map` keys are).
 
 Rule values come from `DECK_RULES`. Soft rules are `validate` issues (they never block a
