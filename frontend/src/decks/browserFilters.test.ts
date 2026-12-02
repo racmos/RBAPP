@@ -122,4 +122,10 @@ describe('browser filters (F5-i step 3)', () => {
       ),
     ).toBe(6);
   });
+
+  it('a type choice goes to GET /cards as is: the server lists a Unit Gear card under both', () => {
+    expect(mergeFilters(MAIN, { ...NO_FILTERS, type: ['Gear'] }).type).toEqual(['Gear']);
+    expect(mergeFilters(MAIN, { ...NO_FILTERS, type: ['Unit'] }).type).toEqual(['Unit']);
+    expect(mergeFilters(MAIN, NO_FILTERS).type).toEqual(['Unit', 'Spell', 'Gear']);
+  });
 });

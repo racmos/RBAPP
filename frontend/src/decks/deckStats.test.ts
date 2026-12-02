@@ -207,4 +207,16 @@ describe('deckStats (F5-i step 4)', () => {
       { name: 'Equip', count: 1 },
     ]);
   });
+
+  it('counts a two-type card (Unit Gear, primary type Unit) once, in the Unit group', () => {
+    const porobot = card({ name: 'Patched Porobot', type: 'Unit', energy: 2, might: 2 });
+    const content = deck({ main: [line(porobot, 3)] });
+    const stats = deckStats(content, bookOf(porobot));
+    expect(stats.mainCount).toBe(3);
+    expect(stats.energyCurve[2]).toMatchObject({
+      total: 3,
+      groups: { unit: 3, spell: 0, gear: 0, champion: 0 },
+    });
+    expect(stats.mightHistogram[2].count).toBe(3);
+  });
 });

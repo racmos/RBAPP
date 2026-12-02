@@ -10,6 +10,7 @@ const base: CardSummary = {
   type: 'Unit',
   supertype: null,
   type_raw: 'Unit',
+  types: ['Unit'],
   tags: [],
   energy: null,
   power: null,
@@ -42,6 +43,7 @@ export const champion: CardSummary = {
   type: 'Unit',
   supertype: 'Champion',
   type_raw: 'Champion Unit',
+  types: ['Unit'],
   tags: ['champion', 'fury'],
   energy: 3,
   power: 4,
@@ -61,6 +63,7 @@ export const foilCommon: CardSummary = {
   domains: ['Fury'],
   type: 'Unit',
   type_raw: 'Unit',
+  types: ['Unit'],
   rarity: 'Common',
   foilable: true,
   price: {
@@ -84,6 +87,7 @@ export const basicRune: CardSummary = {
   type: 'Rune',
   supertype: 'Basic',
   type_raw: 'Basic Rune',
+  types: ['Rune'],
   foilable: false,
   price: {
     market: 0.05,
@@ -105,6 +109,7 @@ export const token: CardSummary = {
   type: 'Unit',
   supertype: 'Token',
   type_raw: 'Token Unit',
+  types: ['Unit'],
   foilable: false,
 };
 

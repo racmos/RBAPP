@@ -7,7 +7,8 @@ import styles from './CardArtPlaceholder.module.css';
 type CardArtPlaceholderCard = Pick<
   CardSummary,
   'name' | 'domains' | 'type' | 'supertype' | 'energy' | 'might'
->;
+> &
+  Partial<Pick<CardSummary, 'types'>>;
 
 type CardArtPlaceholderProps = {
   card: CardArtPlaceholderCard;
@@ -40,7 +41,7 @@ export function CardArtPlaceholder({ card, decorative, className }: CardArtPlace
   const domains = card.domains.length > 0 ? card.domains : ['Colorless'];
   const firstDomain = domains[0];
   const glyph = DOMAIN_GLYPHS[firstDomain] ?? DOMAIN_GLYPHS.Colorless;
-  const typeText = typeLabel(card.supertype, card.type).toUpperCase();
+  const typeText = typeLabel(card.supertype, card.type, card.types).toUpperCase();
 
   const rootProps = decorative
     ? { 'aria-hidden': true as const }

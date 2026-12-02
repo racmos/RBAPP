@@ -237,7 +237,10 @@ supertype (cards without supertype stay). Types, supertypes and domains are base
 supertype `Champion`, "Token Battlefield" type `Battlefield` and supertype `Token`, a bare
 "Token" supertype `Token` with no type, "Body Chaos" domains `Body` and `Chaos`; a card
 counts in the facets under each of its base values and `type=Unit` / `domain=Body` /
-`supertype=Token` match it the same way. `CardSummary.type`/`supertype`/`type_raw` are
+`supertype=Token` match it the same way. A card with two base types (owner decision
+2026-12-02, "Unit Gear") is listed under EACH of them: `type=Unit` and `type=Gear` both
+match it, the type facet counts it once per type and the total once (`catalog.filter_types`,
+the one place of this choice; `GET /meta/game` `types` follows it). `CardSummary.type`/`supertype`/`type_raw` are
 unchanged (a bare "Token" is still `type: "Token"`, `supertype: null` there); `tag` needs one listed tag; `domain_match` = `any`
 shares a domain, `all` requires every listed domain, `subset` requires every card
 domain to be listed (a card without domains matches); ranges are inclusive and
@@ -1556,12 +1559,20 @@ conditions: [str], languages: [str]}`.
 
 `CardSummary` = the object `app/services/catalog.py::card_summary` builds for one
 card (F2-c/F2-d return it): `{set_id, card_id, key ("<set>-<id>"), number (natural
-card number|null), name, domains: [str], type, supertype|null, type_raw, tags: [str],
+card number|null), name, domains: [str], type, supertype|null, type_raw, types: [str], tags: [str],
 energy|power|might (int|null), rarity, image_src, image_thumb_src (null until F2-l),
 foilable, is_base, price: {market, market_source, market_foil, market_foil_source,
 trend_7d_pct, trend_30d_pct, as_of}|null, bans: {<mode>: bool} (bans in effect today,
 UTC; an upcoming ban is `false`),
 owned: {total, foil}}` (`market_source` is the `rbprc_*` column the value came from).
+Two-type cards (owner decision 2026-12-02): `rbcar_type` may end with two base types
+("Unit Gear", "Champion Unit Gear"). `type` is then the primary one, the first of
+`CARD_TYPES` (`catalog.TYPE_PRECEDENCE`: Unit wins over Gear; any other pair takes the one
+listed first), `supertype` the leading words (no phantom `Unit`), and the deck rules see only
+`type` (one slot per copy). `types` (additive, 2026-12-02) lists every base type in the stored
+order (`["Unit", "Gear"]`); a one-type card has `[type]` (`["Unit"]` for "Champion Unit",
+`["Token"]` for a bare "Token"), a card without a type `[]`. `CardMini` and the deck cards
+keep `type`/`supertype` only (the primary type).
 
 `ProductSummary` (F14-b) is a contract for the product screens: additive changes only.
 `ProductSummary` = `{id, name, kind|null, category|null, set_id|null, image_src

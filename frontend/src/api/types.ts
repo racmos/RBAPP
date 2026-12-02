@@ -392,6 +392,9 @@ export type CardSummary = {
   type: string;
   supertype: string | null;
   type_raw: string;
+  /** Every base type as written: `['Unit', 'Gear']` for "Unit Gear" (2026-12-02); `type` is
+   * the primary one (Unit wins over Gear). */
+  types: string[];
   tags: string[];
   energy: number | null;
   power: number | null;

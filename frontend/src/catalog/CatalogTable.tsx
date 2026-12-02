@@ -88,7 +88,7 @@ export function CatalogTable({ items, sort, dir, onSort, isWide }: CatalogTableP
           </div>
         );
       case 'type':
-        return typeLabel(card.supertype, card.type);
+        return typeLabel(card.supertype, card.type, card.types);
       case 'rarity':
         return <RarityDot rarity={card.rarity} showLabel />;
       case 'energy':

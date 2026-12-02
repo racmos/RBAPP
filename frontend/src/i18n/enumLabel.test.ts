@@ -32,4 +32,15 @@ describe('useEnumLabel', () => {
     const { result } = renderHook(() => useEnumLabel());
     expect(result.current.typeLabel('Champion', 'Unit')).toBe('Champion Unit');
   });
+
+  it('writes both types of a two-type card, in the stored order (2026-12-02)', async () => {
+    await prepare();
+    const { result } = renderHook(() => useEnumLabel());
+    expect(result.current.typeLabel(null, 'Unit', ['Unit', 'Gear'])).toBe('Unit Gear');
+    expect(result.current.typeLabel('Champion', 'Unit', ['Unit', 'Gear'])).toBe(
+      'Champion Unit Gear',
+    );
+    expect(result.current.typeLabel('Signature', 'Gear', ['Gear'])).toBe('Signature Gear');
+    expect(result.current.typeLabel(null, 'Unit', [])).toBe('Unit');
+  });
 });

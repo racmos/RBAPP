@@ -2,7 +2,8 @@
 `rbcards` row into the clean `CardSummary` every screen uses.
 
 Parsing follows the data as stored (IMG-2, D-F2-12): domains as written,
-`rbcar_type` as "<supertype…> <Type>", tags comma-separated, ids with numeric
+`rbcar_type` as "<supertype…> <Type>" (or two base types, "Unit Gear": the primary
+one by `TYPE_PRECEDENCE`, every one in `all_types`), tags comma-separated, ids with numeric
 prefixes (`ogn_257` lives in folder `ogn/`). Base printings group all
 printings of a name (F2-a `name_key`); prices and bans come from the caller.
 """
@@ -39,10 +40,41 @@ def parse_domains(text):
     return seen
 
 
+# Primary type of a card with two base types (owner decision 2026-12-02): the first of
+# `CARD_TYPES` among them, so Unit wins over Gear ("Unit Gear" is a Unit).
+TYPE_PRECEDENCE = CARD_TYPES
+
+
+def _two_types(text):
+    """`(types as written, leading words)` when `text` ends with two or more distinct base
+    types ("Unit Gear", "Champion Unit Gear"), else None: one-type strings keep their
+    parsing unchanged."""
+    if not text:
+        return None
+    words = text.split()
+    start = len(words)
+    while start > 0 and _canonical(words[start - 1], CARD_TYPES) in CARD_TYPES:
+        start -= 1
+    types = list(dict.fromkeys(_canonical(word, CARD_TYPES) for word in words[start:]))
+    if len(types) < 2:
+        return None
+    return types, words[:start]
+
+
+def _primary(types):
+    return min(types, key=TYPE_PRECEDENCE.index)
+
+
 def parse_type(text):
-    """`(type, supertype)` from `rbcar_type`; unknown last word stays whole."""
+    """`(type, supertype)` from `rbcar_type`; unknown last word stays whole. A string with
+    two base types gives the primary one (`TYPE_PRECEDENCE`)."""
     if not text or not text.strip():
         return None, None
+    two = _two_types(text)
+    if two:
+        types, head = two
+        head = [_canonical(word, SUPERTYPES) for word in head]
+        return _primary(types), (' '.join(head) if head else None)
     words = text.split()
     last = words[-1]
     for known in CARD_TYPES:
@@ -66,6 +98,10 @@ def type_facets(text):
     """
     if not text or not text.strip():
         return None, []
+    two = _two_types(text)
+    if two:
+        types, head = two
+        return _primary(types), list(dict.fromkeys(_canonical(w, SUPERTYPES) for w in head))
     words = [_canonical(word, SUPERTYPES) for word in text.split()]
     known_type = _canonical(words[-1], CARD_TYPES)
     if known_type in CARD_TYPES:
@@ -80,6 +116,32 @@ def _canonical(word, known):
         if word.lower() == value.lower():
             return value
     return word
+
+
+def all_types(text):
+    """Every base type of `rbcar_type` in the order written (`CardSummary.types`):
+    `['Unit', 'Gear']` for "Unit Gear"; a one-type string gives `[parse_type(text)[0]]`
+    ("Token" -> `['Token']`), an empty one `[]`. The primary type is always listed."""
+    two = _two_types(text)
+    if two:
+        return two[0]
+    card_type, _ = parse_type(text)
+    return [card_type] if card_type else []
+
+
+def filter_types(text):
+    """The types a card is listed under by the `GET /cards` type filter and facets.
+
+    The one place of this choice (2026-12-02, not decided by the owner): a card with two
+    base types is listed under EACH of them ("Unit Gear" under Unit and under Gear). To
+    list it only under its primary type, return `[type_facets(text)[0]]` for every card.
+    A one-type string gives its `type_facets` type (a bare "Token" gives none).
+    """
+    two = _two_types(text)
+    if two:
+        return two[0]
+    card_type, _ = type_facets(text)
+    return [card_type] if card_type else []
 
 
 def parse_tags(text):
@@ -218,6 +280,7 @@ def card_summary(card, *, set_rank, base_keys, price=None, bans=None, owned=None
         'type': parsed_type,
         'supertype': supertype,
         'type_raw': card.rbcar_type,
+        'types': all_types(card.rbcar_type),
         'tags': parse_tags(card.rbcar_tags),
         'energy': card.rbcar_energy,
         'power': card.rbcar_power,

@@ -39,7 +39,7 @@ export function CardDetailView({
   onRetry,
 }: CardDetailViewProps) {
   const { t } = useTranslation('cards');
-  const { label } = useEnumLabel();
+  const { label, typesLabel } = useEnumLabel();
 
   useDocumentTitle(card?.name);
 
@@ -102,8 +102,8 @@ export function CardDetailView({
               <DomainPips domains={card.domains} size={18} />
               <span className={styles.typeLine}>
                 {card.supertype
-                  ? `${label('supertype', card.supertype)} · ${label('type', card.type)}`
-                  : label('type', card.type)}
+                  ? `${label('supertype', card.supertype)} · ${typesLabel(card.type, card.types)}`
+                  : typesLabel(card.type, card.types)}
               </span>
             </div>
             {card.tags.length > 0 && (
@@ -183,8 +183,8 @@ export function CardDetailView({
                 label={t('detail.attributes.type')}
                 value={
                   card.supertype
-                    ? `${label('supertype', card.supertype)} · ${label('type', card.type)}`
-                    : label('type', card.type)
+                    ? `${label('supertype', card.supertype)} · ${typesLabel(card.type, card.types)}`
+                    : typesLabel(card.type, card.types)
                 }
               />
               <Attribute

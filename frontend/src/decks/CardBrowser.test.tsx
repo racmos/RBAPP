@@ -41,6 +41,7 @@ const summaryOf = (card: DeckCard): CardSummary => ({
   type: card.type,
   supertype: card.supertype,
   type_raw: card.type,
+  types: [card.type],
   tags: card.tags,
   energy: card.energy,
   power: card.power,
