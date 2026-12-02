@@ -379,7 +379,7 @@ is read; other formats wait for the owner's samples.
   (CardSummary when resolved), set_id, card_id, foil, qty, condition, language, purchase_price,
   selling, sell_qty, sell_price}`. Reason codes: errors `card_not_found`, `invalid_value` (foil,
   language or selling), `foil_not_allowed`, `invalid_qty` (1-9999), `invalid_price` (empty or >= 0
-  up to 99999.99, `.` or `,` as decimal separator whatever the cell separator: `12,50` unquoted in a
+  up to 999999.99, `.` or `,` as decimal separator whatever the cell separator: `12,50` unquoted in a
   `;` file or quoted `"12,50"` in a comma file = 12.50; more than two decimals are rounded half up,
   so `1,234` = 1.23, never 1234; a thousands separator is not read, `1.234,50` is
   `invalid_price`), `invalid_sell_qty` (0-`qty`); warnings
@@ -514,7 +514,7 @@ price and a purchase price above 0. Money is rounded half up to cents, `pl_pct` 
   `lines` = number of lines, `qty` = copies, `unpriced` = lines without a price. No pagination.
   At most 6 SQL statements whatever the number of lines.
 - `POST /me/products` (`api_v1.create_my_product`) body `{product_id (int >= 1), quantity (strict
-  int 1-9999), purchase_price? (0-99999.99 or null), note? (up to 200 characters, trimmed; empty =
+  int 1-9999), purchase_price? (0-999999.99 or null), note? (up to 200 characters, trimmed; empty =
   null)}` -> 201 `{line, merged}`. An unknown `product_id` or one that is not a non-single -> 400
   `validation_error` with `details: [{field: "product_id", message: "unknown product", type:
   "value_error", code: "invalid_value"}]` (a hidden non-single can be added). A line of the same

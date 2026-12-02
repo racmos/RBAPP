@@ -203,7 +203,7 @@ class TestAdd:
     @pytest.mark.parametrize('body', [
         {'quantity': 0}, {'quantity': 10000}, {'quantity': 1.5}, {'quantity': '3'},
         {'quantity': True}, {'quantity': None}, {'purchase_price': -0.01},
-        {'purchase_price': 100000}, {'purchase_price': 'x'}, {'note': 'x' * 201},
+        {'purchase_price': 1000000}, {'purchase_price': 'x'}, {'note': 'x' * 201},
         {'product_id': '1'}, {'product_id': None},
     ])
     def test_invalid_bodies_are_a_400_and_store_nothing(self, api, body):
@@ -214,7 +214,7 @@ class TestAdd:
 
     def test_limits_are_inclusive(self, api):
         _data(api.post(BASE, json={'product_id': 1, 'quantity': 9999,
-                                   'purchase_price': 99999.99, 'note': 'x' * 200}), 201)
+                                   'purchase_price': 999999.99, 'note': 'x' * 200}), 201)
 
     def test_missing_fields_are_required(self, api):
         resp = api.post(BASE, json={})

@@ -67,7 +67,7 @@ def _price(cell: str):
         value = Decimal(cell.replace(',', '.'))
     except InvalidOperation:
         return None, False
-    if not value.is_finite() or value < 0 or value > Decimal('99999.99'):
+    if not value.is_finite() or value < 0 or value > Decimal('999999.99'):
         return None, False
     return value.quantize(CENT, ROUND_HALF_UP), True
 
