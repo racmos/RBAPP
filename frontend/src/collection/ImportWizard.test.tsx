@@ -72,7 +72,9 @@ describe('ImportWizard step 1 (F3-i S2)', () => {
     expect(current()).toHaveTextContent('File');
     expect(screen.getByLabelText('CSV file in RBAPP format')).toHaveAttribute('accept', '.csv');
     expect(
-      screen.getByText('For now only the RBAPP format is supported (the one "Export" creates).'),
+      screen.getByText(
+        'For now only the RBAPP format is supported (the one "Export" creates). The columns may be separated by commas (,) or semicolons (;).',
+      ),
     ).toBeVisible();
   }, 15000);
 
