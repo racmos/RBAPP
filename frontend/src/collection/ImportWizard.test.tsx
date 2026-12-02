@@ -1,13 +1,16 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { clearToasts } from '@/components/ui/toastStore';
 import { exportCsv } from '@/test/fixtures/collection';
 import { API, NO_PREFS, failure, signedInSession } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
+import { EXAMPLE_CSV, EXAMPLE_FILE_NAME, RBAPP_HEADER } from './importExample';
 
 const LONG = { timeout: 10000 };
 const MB2 = 2 * 1024 * 1024;
@@ -119,6 +122,92 @@ describe('ImportWizard step 1 (F3-i S2)', () => {
     );
     expect(current()).toHaveTextContent('File');
   }, 20000);
+});
+
+describe('ImportWizard example file (F5-n S1)', () => {
+  const saved: { name: string; href: string }[] = [];
+  const blobs: Blob[] = [];
+  const requests: string[] = [];
+  const fixture = readFileSync(
+    resolve(process.cwd(), '..', 'tests/fixtures/collection_import_example.csv'),
+    'utf8',
+  );
+
+  beforeAll(() => {
+    // jsdom has no object URLs (as in ExportDialog.test.tsx).
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      blobs.push(blob);
+      return `blob:example/${blobs.length}`;
+    });
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  beforeEach(() => {
+    saved.length = 0;
+    blobs.length = 0;
+    requests.length = 0;
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push({ name: this.download, href: this.href });
+    });
+  });
+
+  afterEach(() => window.dispatchEvent(new Event('online')));
+
+  const record = () =>
+    server.events.on('request:start', ({ request }) => {
+      requests.push(new URL(request.url).pathname);
+    });
+
+  it('the constant is the backend fixture, with the BOM and the export header', () => {
+    expect(EXAMPLE_CSV).toBe(fixture);
+    expect(EXAMPLE_CSV.startsWith('\ufeff')).toBe(true);
+    const lines = EXAMPLE_CSV.slice(1).split('\n');
+    expect(lines[0]).toBe(RBAPP_HEADER.join(','));
+    expect(lines[0]).toBe(
+      'set_id,card_id,name,foil,qty,condition,language,purchase_price,selling,sell_qty,sell_price',
+    );
+    expect(lines).toHaveLength(8);
+  });
+
+  it('saves the example CSV built in the browser, with no request', async () => {
+    await openWizard();
+    expect(
+      screen.getByText(
+        'The example file shows the columns with a few cards; open it in a spreadsheet or a text editor.',
+      ),
+    ).toBeVisible();
+    record();
+    const button = screen.getByRole('button', { name: 'Download example file' });
+    expect(button).toHaveAccessibleDescription(
+      'The example file shows the columns with a few cards; open it in a spreadsheet or a text editor.',
+    );
+    await userEvent.click(button);
+    expect(saved).toEqual([{ name: EXAMPLE_FILE_NAME, href: 'blob:example/1' }]);
+    expect(EXAMPLE_FILE_NAME).toBe('rift-manager-collection-example.csv');
+    expect(blobs[0].type).toBe('text/csv;charset=utf-8');
+    const bytes = new Uint8Array(await blobs[0].arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)).toBe(fixture);
+    expect(requests).toEqual([]);
+    expect(document.querySelector('a[download]')).toBeNull();
+    expect(current()).toHaveTextContent('File');
+  }, 15000);
+
+  it('works from the keyboard and offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await openWizard(390);
+    record();
+    const button = screen.getByRole('button', { name: 'Download example file' });
+    expect(button).toBeEnabled();
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(saved).toEqual([
+      { name: 'rift-manager-collection-example.csv', href: 'blob:example/1' },
+    ]);
+    expect(requests).toEqual([]);
+  }, 15000);
 });
 
 describe('ImportWizard review (F3-i S2)', () => {

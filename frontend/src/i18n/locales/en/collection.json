@@ -261,6 +261,8 @@
     "fileLabel": "CSV file in RBAPP format",
     "pasteLabel": "Or paste the content here",
     "formatHint": "For now only the RBAPP format is supported (the one \"Export\" creates).",
+    "example": "Download example file",
+    "exampleHint": "The example file shows the columns with a few cards; open it in a spreadsheet or a text editor.",
     "preview": "Review",
     "errors": {
       "empty": "Choose a file or paste the content.",

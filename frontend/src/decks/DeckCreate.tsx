@@ -11,6 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { pushToast } from '@/components/ui/toastStore';
 import { translateError } from '@/i18n';
+import { DECK_IMPORT_EXAMPLE } from './importExample';
 import { hardLimitMessage } from './issues';
 import { useCreateDeck, useDeckRules, useImportDeck, useImportPreview } from './queries';
 import styles from './DecksPage.module.css';
@@ -219,6 +220,7 @@ export function ImportDeckModal({ open, onClose }: Props) {
                   {...control}
                   className={styles.textarea}
                   rows={10}
+                  placeholder={DECK_IMPORT_EXAMPLE}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                 />

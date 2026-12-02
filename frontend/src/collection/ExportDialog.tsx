@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { pushToast } from '@/components/ui/toastStore';
 import { translateError } from '@/i18n';
+import { saveBlob } from '@/lib/saveBlob';
 import { exportQuery, type ExportScope } from './params';
 import styles from './ExportDialog.module.css';
 
@@ -19,23 +20,6 @@ type ExportDialogProps = {
 
 const FORMATS: ExportFormat[] = ['rbapp', 'cardmarket'];
 const SCOPES: ExportScope[] = ['all', 'filtered', 'selling'];
-
-/** Save a Blob under `name` through a temporary link (no navigation, no new tab). */
-function saveBlob(blob: Blob, name: string): void {
-  const href = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = name;
-  link.hidden = true;
-  document.body.append(link);
-  try {
-    link.click();
-  } finally {
-    link.remove();
-    // Some browsers read the URL after the click returns.
-    setTimeout(() => URL.revokeObjectURL(href), 0);
-  }
-}
 
 /** Download the collection as RBAPP or Cardmarket CSV (F3-i S1). */
 export function ExportDialog({ open, onClose, params, offline }: ExportDialogProps) {
