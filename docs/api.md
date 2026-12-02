@@ -376,7 +376,10 @@ is read; other formats wait for the owner's samples.
   `name_mismatch` (the key wins), `unknown_condition` (stored as null), `duplicate_row` (same merge
   key as an earlier row; merged on commit). `set_id` is upper-cased and `card_id` lower-cased;
   `foil` accepts `S|N|true|false|1|0`; an empty `sell_qty` is 0, or `qty` when `selling` is `Y`;
-  a leading `'` that the export adds before formula-like text is removed.
+  a leading `'` that the export adds before formula-like text is removed. A data row read as one
+  cell that is itself a comma-separated line is split again (owner feedback 2026-12-02: Excel with
+  `;` as the list separator opens the file as one column and saves the lines that hold a `"`, the
+  names with a comma, as one quoted cell); a one-cell row without a comma stays as it is.
 - `POST /collection/import/commit` `{preview_id, mode: "add"|"replace"}` -> 200 `{created, merged,
   replaced, skipped}`. An unknown, expired or another user's preview -> 410 `import_expired`. One
   transaction, all or nothing: `add` adds every `ok`/`warning` row with the merge rule of

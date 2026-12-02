@@ -260,10 +260,15 @@ non-admins (UX only, the server still enforces). A new module adds its route in
 
 | Placement | Entries (in order) |
 |-----------|--------------------|
-| `top` | Home, Cards, Collection, Products, Locations, Decks |
-| `bottom` | Home, Cards, Collection, Decks (plus the "More" button) |
-| `hub` | Cards, Collection, Products, Locations, Decks, Profile |
-| `more` | Interface; Cards, Collection, Products, Locations, Decks, Profile; Admin (admins only) |
+| `top` | Home, Cards, Decks, Collection, Products, Locations, Admin (admins only) |
+| `bottom` | Home, Cards, Decks, Collection (plus the "More" button) |
+| `hub` | Cards, Decks, Collection, Products, Locations, Profile, Admin (admins only) |
+| `more` | Interface; Cards, Decks, Collection, Products, Locations, Profile; Admin (admins only) |
+
+The order of the seven main entries is the owner's (2026-12-02): Home, Cards, Decks, Collection,
+Products, Locations, Admin. `shell/navRegistry.test.tsx` pins every placement and
+`shell/navOrder.test.tsx` the rendered topbar, bottom navigation and "More" sheet for an admin and a
+user.
 
 `events`, `sales` and `stats` are `planned`. The Cardmarket tools live in the admin area
 (`/admin/cardmarket`), not in the main navigation.
