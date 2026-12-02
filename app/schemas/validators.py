@@ -166,7 +166,7 @@ class ImportCommitBody(BaseModel, extra='ignore'):
 
 # ============== Collection write API (F3-c) ==============
 
-_Money = Annotated[float, Field(ge=0, le=99999.99)]
+_Money = Annotated[float, Field(ge=0, le=999999.99)]
 _Condition = Optional[Literal[CONDITIONS]]
 _Qty = Annotated[StrictInt, Field(ge=1, le=9999)]
 

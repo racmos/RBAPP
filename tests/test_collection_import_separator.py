@@ -157,8 +157,8 @@ class TestDecimalComma:
         ('1.234,50', ('error', ['invalid_price'], None)),
         ('12,5,0', ('error', ['invalid_price'], None)),
         ('-1,00', ('error', ['invalid_price'], None)),
-        ('99999,99', ('ok', [], 99999.99)),
-        ('100000,00', ('error', ['invalid_price'], None)),
+        ('999999,99', ('ok', [], 999999.99)),
+        ('1000000,00', ('error', ['invalid_price'], None)),
     ])
     def test_semicolon_file(self, api, value, expected):
         assert self._price_of(api, value, ';') == expected

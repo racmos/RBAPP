@@ -118,7 +118,7 @@ class TestReasonCodes:
         ({'purchase_price': '-1'}, 'error', ['invalid_price']),
         ({'purchase_price': 'abc'}, 'error', ['invalid_price']),
         ({'purchase_price': 'NaN'}, 'error', ['invalid_price']),
-        ({'purchase_price': '100000'}, 'error', ['invalid_price']),
+        ({'purchase_price': '1000000'}, 'error', ['invalid_price']),
         ({'sell_price': '1,25'}, 'ok', []),
         ({'sell_price': 'x'}, 'error', ['invalid_price']),
         ({'selling': 'maybe'}, 'error', ['invalid_value']),

@@ -39,7 +39,7 @@ class TestCreate:
     @pytest.mark.parametrize('body', [
         {'qty': 0}, {'qty': 10000}, {'qty': 1.5}, {'qty': '3'}, {'qty': True},
         {'condition': 'XX'}, {'language': 'x' * 41}, {'purchase_price': -1},
-        {'purchase_price': 100000}, {'sell_price': -0.01}, {'selling': 'yes'},
+        {'purchase_price': 1000000}, {'sell_price': -0.01}, {'selling': 'yes'},
         {'foil': 'no'}, {'sell_qty': -1},
     ])
     def test_invalid_bodies_are_a_400_and_store_nothing(self, api, body):
