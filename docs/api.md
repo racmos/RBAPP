@@ -365,27 +365,41 @@ is read; other formats wait for the owner's samples.
   rows, summary: {total, ok, warning, error, printings}}`. `text` is at most 2 MB and 10 000 data
   rows (else `validation_error`, field `text`, `out_of_range`, `params.max`). A UTF-8 BOM is
   stripped; the header is required and must contain every RBAPP column (any order, any case,
-  extra columns ignored), else 400 `import_format_unknown`. Nothing is written to the collection.
+  extra columns ignored), else 400 `import_format_unknown`. The cell separator is `,` or `;`
+  (owner request 2026-12-02: Excel with Spanish regional settings saves `;`), chosen from the
+  header line (the first line; a blank first line is still `import_format_unknown`): the
+  separators are tried in the order of their count outside quotes on that line (`,` first on a
+  tie) and the first one that gives every RBAPP column wins; neither = `import_format_unknown`.
+  Every data row is read with that separator, so a mixed file (comma header, `;` rows or the
+  reverse) shows its rows as errors (`card_not_found`), never a silent misreading. `format` stays
+  `rbapp` for both separators. Nothing is written to the collection.
   The parsed rows are stored in `rbimportpreviews` for 30 minutes; expired previews are deleted at
   the start of every preview request and a user keeps only their latest one.
 - Each row is `{line (1-based, header = 1), status: ok|warning|error, reason_codes, card?
   (CardSummary when resolved), set_id, card_id, foil, qty, condition, language, purchase_price,
   selling, sell_qty, sell_price}`. Reason codes: errors `card_not_found`, `invalid_value` (foil,
   language or selling), `foil_not_allowed`, `invalid_qty` (1-9999), `invalid_price` (empty or >= 0
-  up to 99999.99, `.` or `,` as decimal separator), `invalid_sell_qty` (0-`qty`); warnings
+  up to 99999.99, `.` or `,` as decimal separator whatever the cell separator: `12,50` unquoted in a
+  `;` file or quoted `"12,50"` in a comma file = 12.50; more than two decimals are rounded half up,
+  so `1,234` = 1.23, never 1234; a thousands separator is not read, `1.234,50` is
+  `invalid_price`), `invalid_sell_qty` (0-`qty`); warnings
   `name_mismatch` (the key wins), `unknown_condition` (stored as null), `duplicate_row` (same merge
   key as an earlier row; merged on commit). `set_id` is upper-cased and `card_id` lower-cased;
   `foil` accepts `S|N|true|false|1|0`; an empty `sell_qty` is 0, or `qty` when `selling` is `Y`;
   a leading `'` that the export adds before formula-like text is removed. A data row read as one
-  cell that is itself a comma-separated line is split again (owner feedback 2026-12-02: Excel with
-  `;` as the list separator opens the file as one column and saves the lines that hold a `"`, the
-  names with a comma, as one quoted cell); a one-cell row without a comma stays as it is.
+  cell that is itself a line of the file's separator is split again with that separator (owner
+  feedback 2026-12-02: Excel with `;` as the list separator opens a comma file as one column and
+  saves the lines that hold a `"`, the names with a comma, as one quoted cell; a `;` file can do
+  the same in a spreadsheet that uses `,`); a one-cell row without the separator stays as it is.
+  Only one-cell rows are split, so a quoted name holding `,` or `;` in a normal row is never cut.
+  The example file of the wizard stays comma-separated.
 - `POST /collection/import/commit` `{preview_id, mode: "add"|"replace"}` -> 200 `{created, merged,
   replaced, skipped}`. An unknown, expired or another user's preview -> 410 `import_expired`. One
   transaction, all or nothing: `add` adds every `ok`/`warning` row with the merge rule of
   `POST /collection`; `replace` first deletes the user's lines of every (set, card, foil) present
   in the valid rows (`replaced` counts them), printings not in the file are untouched. Error rows
-  are skipped. The preview is deleted when the commit succeeds.
+  are skipped. The preview is deleted when the commit succeeds. The commit never reads the text
+  again: it applies the rows the preview stored, so a `;` file commits exactly what it previewed.
 
 ### Collection writes (F3-c)
 

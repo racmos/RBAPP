@@ -28,6 +28,8 @@ TTL = timedelta(minutes=30)
 COLUMNS = ('set_id', 'card_id', 'name', 'foil', 'qty', 'condition', 'language', 'purchase_price',
            'selling', 'sell_qty', 'sell_price')
 FORMAT = 'rbapp'
+# The cell separators a file may use; on a tie of the header's counts the first one is tried first.
+DELIMITERS = (',', ';')
 _DANGEROUS = ('=', '+', '-', '@', '\t', '\r')
 _FOIL = {'s': True, 'true': True, '1': True, 'n': False, 'false': False, '0': False}
 _ERRORS = {'card_not_found', 'invalid_value', 'foil_not_allowed', 'invalid_qty', 'invalid_price',
@@ -54,7 +56,11 @@ def _undefuse(cell: str) -> str:
 
 
 def _price(cell: str):
-    """`(value, ok)`: empty is `(None, True)`; `.` or `,` as the decimal separator."""
+    """`(value, ok)`: empty is `(None, True)`; `.` or `,` as the decimal separator.
+
+    Same rule whatever the file's cell separator; rounded half up to cents (`1,234` -> 1.23); a
+    thousands separator is never guessed (`1.234,50` is not valid).
+    """
     if cell == '':
         return None, True
     try:
@@ -70,38 +76,77 @@ def _int(cell: str):
     return int(cell) if re.fullmatch(r'[0-9]{1,6}', cell) else None
 
 
-def _unwrap(cells: list[str]) -> list[str]:
+def _unwrap(cells: list[str], delimiter: str = ',') -> list[str]:
     """The cells of a row a spreadsheet saved as one quoted cell, else `cells` unchanged.
 
     Excel with `;` as the list separator opens a comma file as one column; saving it quotes every
     line that holds a `"` (the names with a comma) and doubles the inner quotes, so such a row
-    reads as a single cell holding the original line.
+    reads as a single cell holding the original line. The same happens to a `;` file in a
+    spreadsheet that uses `,`. Only a one-cell row is split, with the file's own separator: a
+    real row has every column, so a name holding the separator is never touched.
     """
-    if len(cells) != 1 or ',' not in cells[0]:
+    if len(cells) != 1 or delimiter not in cells[0]:
         return cells
-    inner = next(csv.reader([cells[0]]), cells)
+    inner = next(csv.reader([cells[0]], delimiter=delimiter), cells)
     return inner if len(inner) > 1 else cells
 
 
+def _header_columns(cells: list[str]) -> dict[str, int]:
+    names = [cell.strip().lower() for cell in cells]
+    return {name: index for index, name in enumerate(names) if name in COLUMNS}
+
+
+def _unquoted_counts(line: str) -> dict[str, int]:
+    counts = dict.fromkeys(DELIMITERS, 0)
+    quoted = False
+    for char in line:
+        if char == '"':
+            quoted = not quoted
+        elif not quoted and char in counts:
+            counts[char] += 1
+    return counts
+
+
+def _delimiter(text: str) -> str:
+    """The separator of the header line (the first non-empty line), or raise `FormatUnknown`.
+
+    The candidates are tried in the order of their unquoted count on that line (`,` first on a
+    tie); the first one that splits it into every RBAPP column wins.
+    """
+    line = next((line for line in io.StringIO(text, newline='') if line.strip()), '')
+    counts = _unquoted_counts(line)
+    for delimiter in sorted(DELIMITERS, key=lambda d: -counts[d]):
+        try:
+            cells = next(csv.reader([line.rstrip('\r\n')], delimiter=delimiter), [])
+        except csv.Error:
+            continue
+        if set(_header_columns(cells)) == set(COLUMNS):
+            return delimiter
+    raise FormatUnknown()
+
+
 def _read(text: str) -> tuple[dict[str, int], list[tuple[int, list[str]]]]:
-    """The column positions and the `(line, cells)` of the data rows, or raise."""
+    """The column positions and the `(line, cells)` of the data rows, or raise.
+
+    The separator (`,` or `;`) comes from the header line and is used for every data row.
+    """
     if len(text.encode('utf-8')) > MAX_BYTES:
         raise TooBig('text is over 2 MB')
     text = text.lstrip('﻿')
-    reader = csv.reader(io.StringIO(text, newline=''))
+    delimiter = _delimiter(text)
+    reader = csv.reader(io.StringIO(text, newline=''), delimiter=delimiter)
     try:
         header = next(reader, None)
         if header is None:
             raise FormatUnknown()
-        names = [cell.strip().lower() for cell in header]
-        columns = {name: index for index, name in enumerate(names) if name in COLUMNS}
+        columns = _header_columns(header)
         if set(columns) != set(COLUMNS):
             raise FormatUnknown()
         rows = []
         for cells in reader:
             if not any(cell.strip() for cell in cells):
                 continue
-            rows.append((reader.line_num, _unwrap(cells)))
+            rows.append((reader.line_num, _unwrap(cells, delimiter)))
             if len(rows) > MAX_ROWS:
                 raise TooBig('text has more than 10 000 rows')
     except csv.Error:

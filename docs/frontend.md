@@ -1345,7 +1345,9 @@ layout on a desktop.
   through a Blob and a temporary link with the `Content-Disposition` name; the toast counts
   `X-Rows-Exported`. "Import" (header and empty state) opens `/collection/import`, `ImportWizard`:
   `StepIndicator` (`aria-current="step"`; not the numeric `Stepper`) over four steps. File (`.csv` read
-  with `FileReader`, or pasted text; empty and over 2 MB are refused before any request; F5-n:
+  with `FileReader`, or pasted text; empty and over 2 MB are refused before any request; the
+  `import.formatHint` line also says the columns may be separated by `,` or `;` (2026-12-02; the
+  server detects the separator, the browser never parses the file); F5-n:
   "Download example file" saves `rift-manager-collection-example.csv`, a BOM + the RBAPP export
   header + 6 OGN rows built in the browser from `collection/importExample.ts` with `lib/saveBlob.ts`
   (shared with `ExportDialog`), no request, also offline; byte-identical to
