@@ -40,7 +40,10 @@ export type NavEntry = Common &
 export const isSpa = (entry: NavEntry): entry is Extract<NavEntry, { status: 'spa' }> =>
   entry.status === 'spa';
 
-/** Order here is the order on screen. */
+/**
+ * Order here is the order on screen: Home, Cards, Decks, Collection, Products, Locations, Admin
+ * (owner feedback 2026-12-02).
+ */
 export const NAV: readonly NavEntry[] = [
   { id: 'home', icon: 'grid', status: 'spa', to: '/', placements: ['top', 'bottom'] },
   {
@@ -55,6 +58,13 @@ export const NAV: readonly NavEntry[] = [
     icon: 'cards',
     status: 'spa',
     to: '/cards',
+    placements: ['top', 'bottom', 'hub', 'more'],
+  },
+  {
+    id: 'decks',
+    icon: 'decks',
+    status: 'spa',
+    to: '/decks',
     placements: ['top', 'bottom', 'hub', 'more'],
   },
   {
@@ -78,13 +88,6 @@ export const NAV: readonly NavEntry[] = [
     status: 'spa',
     to: '/locations',
     placements: ['top', 'hub', 'more'],
-  },
-  {
-    id: 'decks',
-    icon: 'decks',
-    status: 'spa',
-    to: '/decks',
-    placements: ['top', 'bottom', 'hub', 'more'],
   },
   {
     id: 'profile',

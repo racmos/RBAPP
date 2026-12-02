@@ -70,6 +70,19 @@ def _int(cell: str):
     return int(cell) if re.fullmatch(r'[0-9]{1,6}', cell) else None
 
 
+def _unwrap(cells: list[str]) -> list[str]:
+    """The cells of a row a spreadsheet saved as one quoted cell, else `cells` unchanged.
+
+    Excel with `;` as the list separator opens a comma file as one column; saving it quotes every
+    line that holds a `"` (the names with a comma) and doubles the inner quotes, so such a row
+    reads as a single cell holding the original line.
+    """
+    if len(cells) != 1 or ',' not in cells[0]:
+        return cells
+    inner = next(csv.reader([cells[0]]), cells)
+    return inner if len(inner) > 1 else cells
+
+
 def _read(text: str) -> tuple[dict[str, int], list[tuple[int, list[str]]]]:
     """The column positions and the `(line, cells)` of the data rows, or raise."""
     if len(text.encode('utf-8')) > MAX_BYTES:
@@ -88,7 +101,7 @@ def _read(text: str) -> tuple[dict[str, int], list[tuple[int, list[str]]]]:
         for cells in reader:
             if not any(cell.strip() for cell in cells):
                 continue
-            rows.append((reader.line_num, cells))
+            rows.append((reader.line_num, _unwrap(cells)))
             if len(rows) > MAX_ROWS:
                 raise TooBig('text has more than 10 000 rows')
     except csv.Error:

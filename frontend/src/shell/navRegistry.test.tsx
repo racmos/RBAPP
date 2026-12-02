@@ -106,20 +106,20 @@ describe('navRegistry without the old web (Jinja retirement 2/3)', () => {
   });
 
   it.each([
-    ['top', false, ['home', 'cards', 'collection', 'products', 'locations', 'decks']],
-    ['top', true, ['home', 'cards', 'collection', 'products', 'locations', 'decks', 'admin']],
-    ['bottom', false, ['home', 'cards', 'collection', 'decks']],
-    ['hub', false, ['cards', 'collection', 'products', 'locations', 'decks', 'profile']],
-    ['hub', true, ['cards', 'collection', 'products', 'locations', 'decks', 'profile', 'admin']],
+    ['top', false, ['home', 'cards', 'decks', 'collection', 'products', 'locations']],
+    ['top', true, ['home', 'cards', 'decks', 'collection', 'products', 'locations', 'admin']],
+    ['bottom', false, ['home', 'cards', 'decks', 'collection']],
+    ['hub', false, ['cards', 'decks', 'collection', 'products', 'locations', 'profile']],
+    ['hub', true, ['cards', 'decks', 'collection', 'products', 'locations', 'profile', 'admin']],
     [
       'more',
       false,
-      ['interface', 'cards', 'collection', 'products', 'locations', 'decks', 'profile'],
+      ['interface', 'cards', 'decks', 'collection', 'products', 'locations', 'profile'],
     ],
     [
       'more',
       true,
-      ['interface', 'cards', 'collection', 'products', 'locations', 'decks', 'profile', 'admin'],
+      ['interface', 'cards', 'decks', 'collection', 'products', 'locations', 'profile', 'admin'],
     ],
   ] as const)('%s (admin %s) shows %j', (placement, isAdmin, expected) => {
     expect(navEntries(placement, { isAdmin }).map((entry) => entry.id)).toEqual(expected);
