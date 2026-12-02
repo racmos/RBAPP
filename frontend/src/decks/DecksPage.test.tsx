@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
@@ -10,6 +12,8 @@ import { signedIn } from '@/test/locations';
 import { API, failure, ok } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
+import { SRC_DIR, declsFor, readCss } from '@/test/css';
+import { DECK_IMPORT_EXAMPLE } from './importExample';
 
 const LONG = { timeout: 10000 };
 const PHONE = 390;
@@ -71,6 +75,65 @@ async function openImport() {
   return screen.findByRole('dialog', { name: 'Import a deck' });
 }
 const textbox = (dialog: HTMLElement) => within(dialog).getByRole('textbox', { name: 'Deck text' });
+
+describe('Import a deck: the example placeholder (F5-n S2)', () => {
+  const fixture = readFileSync(
+    resolve(process.cwd(), '..', 'tests/fixtures/deck_import_example.txt'),
+    'utf8',
+  );
+
+  it('the constant is the backend fixture: every block, real OGN names, 16-20 lines', () => {
+    expect(DECK_IMPORT_EXAMPLE).toBe(fixture);
+    const lines = DECK_IMPORT_EXAMPLE.split('\n');
+    expect(lines.slice(0, 5)).toEqual([
+      'Legend:',
+      '1 Loose Cannon',
+      '',
+      'Champion:',
+      '1 Jinx, Demolitionist',
+    ]);
+    for (const header of ['MainDeck:', 'Battlefields:', 'Rune Pool:', 'Sideboard:']) {
+      expect(lines).toContain(header);
+    }
+    const filled = lines.filter((line) => line.trim() !== '');
+    expect(filled.length).toBeGreaterThanOrEqual(16);
+    expect(filled.length).toBeLessThanOrEqual(20);
+  });
+
+  it('shows the example as the placeholder, never as the value, and keeps the hint', async () => {
+    withDecks();
+    const sent = recordDeckRequests();
+    await openPage();
+    const dialog = await openImport();
+    const box = textbox(dialog);
+    expect(box).toHaveAttribute('placeholder', DECK_IMPORT_EXAMPLE);
+    expect(box).toHaveValue('');
+    expect(box).toHaveAccessibleName('Deck text');
+    expect(box).toHaveAccessibleDescription(
+      'Paste the text a deck site exports (Legend:, Champion:, MainDeck:, ...).',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Import deck' }));
+    expect(within(dialog).getByText('Paste the deck text.')).toBeVisible();
+    expect(writes(sent)).toEqual([]);
+
+    await userEvent.click(box);
+    await userEvent.paste('Legend:');
+    expect(box).toHaveValue('Legend:');
+    await userEvent.clear(box);
+    expect(box).toHaveValue('');
+    expect(box).toHaveAttribute('placeholder', DECK_IMPORT_EXAMPLE);
+  }, 20000);
+
+  it('the placeholder is readable: muted colour at full opacity, the box keeps its height', () => {
+    const css = readCss(`${SRC_DIR}/decks/DecksPage.module.css`);
+    expect(declsFor(css, '.textarea::placeholder')).toEqual([
+      { prop: 'color', value: 'var(--muted)' },
+      { prop: 'opacity', value: '1' },
+    ]);
+    expect(declsFor(css, '.textarea')).toContainEqual({ prop: 'min-height', value: '180px' });
+    expect(declsFor(css, '.textarea')).toContainEqual({ prop: 'line-height', value: '1.4' });
+  });
+});
 
 describe('DecksPage at 390 px (F5-h stage 1)', () => {
   it('lists the decks newest first with mode, legend, champion, counts, value and date', async () => {

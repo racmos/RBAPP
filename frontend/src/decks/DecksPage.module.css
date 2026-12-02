@@ -267,7 +267,14 @@
     font: inherit;
     font-family: var(--font-mono, monospace);
     font-size: 13px;
+    line-height: 1.4;
     resize: vertical;
+  }
+
+  /* The example deck (F5-n S2): the muted text colour, never faded further. */
+  .textarea::placeholder {
+    color: var(--muted);
+    opacity: 1;
   }
 
   .preview {

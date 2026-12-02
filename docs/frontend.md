@@ -1340,7 +1340,12 @@ layout on a desktop.
   through a Blob and a temporary link with the `Content-Disposition` name; the toast counts
   `X-Rows-Exported`. "Import" (header and empty state) opens `/collection/import`, `ImportWizard`:
   `StepIndicator` (`aria-current="step"`; not the numeric `Stepper`) over four steps. File (`.csv` read
-  with `FileReader`, or pasted text; empty and over 2 MB are refused before any request), review
+  with `FileReader`, or pasted text; empty and over 2 MB are refused before any request; F5-n:
+  "Download example file" saves `rift-manager-collection-example.csv`, a BOM + the RBAPP export
+  header + 6 OGN rows built in the browser from `collection/importExample.ts` with `lib/saveBlob.ts`
+  (shared with `ExportDialog`), no request, also offline; byte-identical to
+  `tests/fixtures/collection_import_example.csv`, which `tests/test_collection_import_example.py`
+  previews with every row OK), review
   (`POST /collection/import/preview`: summary, status filter, a table from 860 px with a sticky header
   and a list below, the summary as a side column from 1600 px; reasons from `import.reason.<code>`),
   mode (add, or replace behind a `ConfirmDialog` with the number of cards) and result
@@ -1458,7 +1463,12 @@ desktop/wide layouts (F5-i), versions and diff screens (F5-j), offline cache (F5
   the text and copy it."); "Share deck" opens the "Share link" dialog (create / copy / stop
   sharing, `POST`/`DELETE …/share`; the public page `/d/:slug` is F5-m), "Delete deck"
   (`ConfirmDialog`, then back to `/decks`). On `/decks` (`DeckCreate.tsx`): "New deck" (name + mode, `POST /decks`, opens it) and "Import" (textarea, name,
-  mode and one button, owner feedback 2026-11-05: there is no Preview button). "Import deck" checks
+  mode and one button, owner feedback 2026-11-05: there is no Preview button). The "Deck text" box shows an
+  example deck as its native `placeholder` (F5-n: `decks/importExample.ts`, a Jinx Fury/Chaos deck of
+  real OGN cards in the F5-e format, byte-identical to `tests/fixtures/deck_import_example.txt`, which
+  `tests/test_deck_import_example.py` parses without a warning); it is never sent (an empty box still
+  says "Paste the deck text."), the hint stays its description, `::placeholder` is `var(--muted)` at
+  full opacity. "Import deck" checks
   the text first (`POST /decks/import/preview`): no warnings imports at once (`POST /decks/import`)
   and opens the new deck; any warning (hard limits included) stops there, the validation panel (to
   the right of the fields from 860 px, below them on a phone) shows the counts, the sections in the

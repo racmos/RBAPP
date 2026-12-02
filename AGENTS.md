@@ -231,7 +231,7 @@ riftbound/
 │       ├── catalog/         # CardsLayout, card detail route/view, queries, outlet context (F2-f); CatalogPage, params, price history (F2-g/h); CardCombobox + topbar card search (F2-k)
 │       ├── components/ui/   # Primitives (Brand, Button, Field, Input, Toast, ...)
 │       ├── components/card/ # CardImage, placeholder, pips, rarity, ban badge, price (F2-e)
-│       ├── lib/             # breakpoints, contrast, format, background, storage
+│       ├── lib/             # breakpoints, contrast, format, background, storage, saveBlob (Blob download through a temporary link: export, import example, F5-n)
 │       ├── styles/          # Layered tokens, base, background, fonts
 │       └── test/            # Vitest setup, MSW server, renderApp, viewport mock, CSS helpers
 ├── tests/

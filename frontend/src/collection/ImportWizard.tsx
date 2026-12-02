@@ -19,7 +19,9 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { translateError, useDocumentTitle, useEnumLabel } from '@/i18n';
 import { up } from '@/lib/breakpoints';
 import { formatMoney } from '@/lib/format';
+import { saveBlob } from '@/lib/saveBlob';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { EXAMPLE_CSV, EXAMPLE_FILE_NAME, EXAMPLE_MIME } from './importExample';
 import { useImportCommit, useImportPreview } from './queries';
 import { StepIndicator } from './StepIndicator';
 import styles from './ImportWizard.module.css';
@@ -258,6 +260,21 @@ export function ImportWizard() {
         }}
       >
         <p className={styles.muted}>{t('import.formatHint')}</p>
+        <div className={styles.example}>
+          {/* Built from a constant in the browser: works offline, sends nothing (F5-n S1). */}
+          <Button
+            variant="ghost"
+            aria-describedby={`${ids}-example`}
+            onClick={() =>
+              saveBlob(new Blob([EXAMPLE_CSV], { type: EXAMPLE_MIME }), EXAMPLE_FILE_NAME)
+            }
+          >
+            {t('import.example')}
+          </Button>
+          <p id={`${ids}-example`} className={styles.muted}>
+            {t('import.exampleHint')}
+          </p>
+        </div>
         <label className={styles.field}>
           <span className={styles.label}>{t('import.fileLabel')}</span>
           <input

@@ -1,0 +1,7 @@
+﻿set_id,card_id,name,foil,qty,condition,language,purchase_price,selling,sell_qty,sell_price
+OGN,66,"Ahri, Alluring",N,1,NM,English,12.50,N,0,
+OGN,35,"Vayne, Hunter",N,2,NM,English,,N,0,
+OGN,30,"Jinx, Demolitionist",N,1,EX,Spanish,,Y,1,8.00
+OGN,251,Loose Cannon,N,1,NM,English,4.00,N,0,
+OGN,4,Cleave,S,3,NM,English,,N,0,
+OGN,7,Fury Rune,N,12,,,,N,0,
