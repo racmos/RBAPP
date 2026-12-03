@@ -1,5 +1,9 @@
-"""Riot sync control and change review (F13-e S1, S3-S6): all admin-only."""
+"""Riot sync control and change review (F13-e S1, S3-S6), and the card sanity
+findings (F13-i G2): all admin-only."""
+from typing import Literal, Optional
+
 from flask import request
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app import db
 from app.api.admin import api_admin
@@ -10,7 +14,7 @@ from app.models.set import RbSet
 from app.schemas.admin import AdminBulkBody, AdminChangesQuery, AdminRiotSyncBody
 from app.schemas.validation import validate_json, validate_query
 from app.services import audit as audit_service
-from app.services import change_review
+from app.services import card_sanity, change_review, riot_sync
 from app.services import jobs as jobs_service
 from app.services.jobs import JobAlreadyActive
 
@@ -57,6 +61,54 @@ def list_changes():
                'meta': {'page': params.page, 'per_page': params.per_page,
                         'total': total, 'pages': pages,
                         'counts': change_review.pending_counts()}})
+
+
+class AdminChecksQuery(BaseModel):
+    """GET /admin/riot/checks query (F13-i G2)."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    rule: Optional[str] = None
+    page: int = Field(default=1, ge=1)
+    per_page: Literal[50, 100, 200] = 50
+
+    @field_validator('rule', mode='after')
+    @classmethod
+    def _known_rule(cls, value):
+        if value is not None and value not in card_sanity.RULE_NAMES:
+            raise ValueError(f'rule must be one of {", ".join(card_sanity.RULE_NAMES)}')
+        return value
+
+    @field_validator('page', 'per_page', mode='before')
+    @classmethod
+    def _to_int(cls, value):
+        if isinstance(value, str) and value.lstrip('-').isdigit():
+            return int(value)
+        return value
+
+
+@api_admin.get('/riot/checks')
+@validate_query(AdminChecksQuery)
+def list_card_checks():
+    """The sanity findings of the stored catalog (F13-i G2), computed on read with one
+    SELECT; `by_rule` counts the whole catalog whatever the `rule` filter."""
+    params = request.validated_query
+    findings, failed, names = riot_sync.catalog_findings()
+    counts = card_sanity.by_rule(findings)
+    if params.rule:
+        findings = [finding for finding in findings if finding.rule == params.rule]
+    total = len(findings)
+    start = (params.page - 1) * params.per_page
+    items = [{'set_id': f.set_id, 'card_id': f.card_id,
+              'card': card_sanity.card_label(f.set_id, f.card_id),
+              'name': names.get((f.set_id, f.card_id)), 'rule': f.rule,
+              'message': f.message}
+             for f in findings[start:start + params.per_page]]
+    pages = max((total + params.per_page - 1) // params.per_page, 1)
+    return ok({'items': items,
+               'meta': {'page': params.page, 'per_page': params.per_page, 'total': total,
+                        'pages': pages, 'errors': failed,
+                        'rules': list(card_sanity.RULE_NAMES), 'by_rule': counts}})
 
 
 @api_admin.post('/riot/changes/<int:change_id>/approve')

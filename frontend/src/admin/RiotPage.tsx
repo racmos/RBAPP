@@ -12,6 +12,7 @@ import {
   type AdminJob,
 } from '@/api/endpoints';
 import { formatStamp } from './cardmarket/parts';
+import { CardChecks, useRuleLabel } from './RiotChecks';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
@@ -25,12 +26,17 @@ import { useOnline } from '@/lib/useOnline';
 import { sortSetsNewestFirst } from '@/lib/sets';
 import styles from './RiotPage.module.css';
 
+type RiotWarning = { card: string; rule: string; message: string };
 type RiotSet = {
   set_id: string;
   inserted: number;
   applied: number;
   proposed: number;
   unchanged: number;
+  /** F13-i G1/G2 (additive): absent in the results of older runs. */
+  locked?: number;
+  warnings?: RiotWarning[];
+  warnings_total?: number;
 };
 /** `result.gallery` of a riot_sync job; `unparsed_ids` names at most 10 of the skipped items. */
 type RiotGallery = { unparsed?: number; unparsed_ids?: string[] };
@@ -47,6 +53,32 @@ function SkippedCards({ gallery }: { gallery: RiotGallery | undefined }) {
   return <p>{t('riot.skippedIds', { count, ids: ids.join(', ') + more })}</p>;
 }
 type JobStatusKey = 'queued' | 'running' | 'success' | 'error';
+
+/** The card check warnings of one synced set (F13-i G2): at most 20 listed, all counted. */
+function SetWarnings({ set }: { set: RiotSet }) {
+  const { t } = useTranslation('admin');
+  const ruleLabel = useRuleLabel();
+  const total = typeof set.warnings_total === 'number' ? set.warnings_total : 0;
+  if (total <= 0) return null;
+  const listed = Array.isArray(set.warnings) ? set.warnings : [];
+  return (
+    <div>
+      <p>{t('riot.warnings', { set: set.set_id, count: total })}</p>
+      <ul>
+        {listed.map((warning) => (
+          <li key={`${warning.card}-${warning.rule}`}>
+            {t('riot.warning', {
+              card: warning.card,
+              rule: ruleLabel(warning.rule),
+              message: warning.message,
+            })}
+          </li>
+        ))}
+      </ul>
+      {total > listed.length && <p>{t('riot.warningsMore', { count: total - listed.length })}</p>}
+    </div>
+  );
+}
 
 /** One riot_sync job with live refresh while it runs (F13-f S9). */
 export function JobStatus({ jobId, onDone }: { jobId: number; onDone?: () => void }) {
@@ -71,7 +103,9 @@ export function JobStatus({ jobId, onDone }: { jobId: number; onDone?: () => voi
   const sets: RiotSet[] = Array.isArray((job as { result?: { sets?: unknown } }).result?.sets)
     ? (job as unknown as { result: { sets: RiotSet[] } }).result.sets
     : [];
-  const gallery = (job as { result?: { gallery?: RiotGallery } | null }).result?.gallery;
+  const result = (job as { result?: { gallery?: RiotGallery; locked?: unknown } | null }).result;
+  const gallery = result?.gallery;
+  const locked = typeof result?.locked === 'number' ? result.locked : null;
   return (
     <div>
       <p>
@@ -79,6 +113,7 @@ export function JobStatus({ jobId, onDone }: { jobId: number; onDone?: () => voi
         {job.id}
       </p>
       <SkippedCards gallery={gallery} />
+      {locked !== null && <p>{t('riot.locked', { count: locked })}</p>}
       <ul className={styles.list}>
         {sets.map((set) => (
           <li key={set.set_id}>
@@ -92,6 +127,7 @@ export function JobStatus({ jobId, onDone }: { jobId: number; onDone?: () => voi
             {set.proposed > 0 && (
               <Link to={`/admin/riot/changes?set=${set.set_id}`}>{t('riot.reviewChanges')}</Link>
             )}
+            <SetWarnings set={set} />
           </li>
         ))}
       </ul>
@@ -100,7 +136,7 @@ export function JobStatus({ jobId, onDone }: { jobId: number; onDone?: () => voi
   );
 }
 
-/** Riot sync panel (F13-f S9): active sets, manual sync, recent runs. */
+/** Riot sync panel (F13-f S9): active sets, manual sync, recent runs, card checks (F13-i G2). */
 export function RiotPage() {
   const { t } = useTranslation('admin');
   useDocumentTitle(t('riot.title'));
@@ -111,6 +147,7 @@ export function RiotPage() {
       <ActiveSets />
       <SyncNow />
       <RecentRuns />
+      <CardChecks />
     </>
   );
 }

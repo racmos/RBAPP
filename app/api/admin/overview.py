@@ -1,10 +1,12 @@
 """GET /admin/overview: the first counters of the admin area (F13-R25, S3, F13-e S7).
 
-Four catalog COUNTs, at most four statements, plus one `rbcardchanges` COUNT,
-the sets list and the latest `riot_sync` job, then the Cardmarket health of
-`cardmarket_log.health` (CM-e, five statements). Clients ignore unknown keys.
+Two set COUNTs and one SELECT of the cards (F13-i G2: it gives the two card counters
+and `card_checks`, the sanity findings of `card_sanity` over the whole catalog, computed
+on read), plus one `rbcardchanges` COUNT, the sets list and the latest `riot_sync` job,
+then the Cardmarket health of `cardmarket_log.health` (CM-e, five statements): eleven
+statements. Clients ignore unknown keys.
 """
-from sqlalchemy import func, or_
+from sqlalchemy import func
 
 from app import db
 from app.api.admin import api_admin
@@ -13,7 +15,7 @@ from app.models.card import RbCard
 from app.models.card_change import RbCardChange
 from app.models.job import RbJob
 from app.models.set import RbSet
-from app.services import cardmarket_log, riot_sync
+from app.services import card_sanity, cardmarket_log, riot_sync
 from app.utils import clock
 
 
@@ -22,10 +24,10 @@ def overview():
     sets = db.session.scalar(db.select(func.count()).select_from(RbSet))
     sets_without_date = db.session.scalar(
         db.select(func.count()).select_from(RbSet).where(RbSet.rbset_outdat.is_(None)))
-    cards = db.session.scalar(db.select(func.count()).select_from(RbCard))
-    cards_without_image = db.session.scalar(
-        db.select(func.count()).select_from(RbCard)
-        .where(or_(RbCard.image.is_(None), RbCard.image == '')))
+    card_rows = db.session.query(*riot_sync.CHECK_COLUMNS, RbCard.image).all()
+    cards = len(card_rows)
+    cards_without_image = sum(1 for row in card_rows if not row.image)
+    findings, _ = card_sanity.run_checks(card_sanity.views_from_rows(card_rows))
     pending = db.session.scalar(
         db.select(func.count()).select_from(RbCardChange)
         .where(RbCardChange.rbchg_status == 'pending'))
@@ -62,7 +64,8 @@ def overview():
         'active_sets': active,
         'last_sync': last_sync,
         'placeholder_sets': sorted(placeholders),
-    }, 'cardmarket': _cardmarket()})
+    }, 'cardmarket': _cardmarket(),
+        'card_checks': {'total': len(findings), 'by_rule': card_sanity.by_rule(findings)}})
 
 
 def _cardmarket() -> dict:

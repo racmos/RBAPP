@@ -141,7 +141,9 @@ MATRIX = {
                                             # api_admin.missing_printings_create (CM-m); the
                                             # image manager is api_admin.images_summary,
                                             # api_admin.images_undo and
-                                            # api_admin.images_finalize (F13-h)
+                                            # api_admin.images_finalize (F13-h); the card
+                                            # sanity findings are
+                                            # api_admin.list_card_checks (F13-i G2)
 }
 
 LOGIN_PATH = '/riftbound/app/login'

@@ -7,7 +7,12 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useDocumentTitle } from '@/i18n';
 import { formatDate, formatDateTime } from '@/lib/format';
-import { getAdminOverview, type AdminCardmarketHealth, type AdminRiot } from '@/api/endpoints';
+import {
+  getAdminOverview,
+  type AdminCardChecks,
+  type AdminCardmarketHealth,
+  type AdminRiot,
+} from '@/api/endpoints';
 import { matchingTabUrl } from './cardmarket/matching/format';
 import { DayStatusBadge, JobStatusBadge } from './cardmarket/parts';
 import styles from './OverviewPage.module.css';
@@ -71,14 +76,14 @@ export function OverviewPage() {
           </div>
         ))}
       </div>
-      <RiotBand riot={query.data.riot} />
+      <RiotBand riot={query.data.riot} checks={query.data.card_checks} />
       {query.data.cardmarket && <CardmarketBand cardmarket={query.data.cardmarket} />}
     </>
   );
 }
 
-/** Riot band (F13-g S8): pending changes, last sync, sets to name. */
-function RiotBand({ riot }: { riot: AdminRiot }) {
+/** Riot band (F13-g S8): pending changes, last sync, sets to name, card checks (F13-i G2). */
+function RiotBand({ riot, checks }: { riot: AdminRiot; checks?: AdminCardChecks }) {
   const { t } = useTranslation('admin');
   return (
     <section aria-label={t('overview.riotTitle')}>
@@ -109,6 +114,14 @@ function RiotBand({ riot }: { riot: AdminRiot }) {
             )}
           </p>
         </div>
+        {checks && (
+          <div className={styles.tile}>
+            <p className={styles.label}>{t('overview.kpi.cardChecks')}</p>
+            <p className={styles.value}>
+              <Link to="/admin/riot">{checks.total}</Link>
+            </p>
+          </div>
+        )}
         {riot.placeholder_sets.length > 0 && (
           <div className={styles.tile}>
             <p className={styles.label}>

@@ -1806,6 +1806,16 @@ files of both roots that no row names; see `docs/knowledge/ops-runbook.md` → "
   approved, X is not locked, so an active window applies it again; the monthly window keeps its
   older rule (`_propose`: the latest rejected value of a field is never proposed again) and skips
   it.
+  Card checks (F13-i G2, `riot_sync._attach_warnings`, rules in `app/services/card_sanity.py`):
+  after a set's inserts and applies, the sanity rules run over the set's stored cards (plus the
+  printings of the same names in other sets, for `sibling_mismatch`; one SELECT). Each set of the
+  `result` gains `warnings` (at most 20 `{card: "SET-ID", rule, message}`, ordered by card
+  number then rule), `warnings_total` (every finding of the set) and `warnings_error` (rules that
+  raised, or 1 when the cards could not be read; logged, never raised); the `result` gains the
+  totals `warnings_total` and `warnings_error` (additive keys; a scheduled run with nothing due
+  has neither). The checks only report: they never change a card, never fail a set or the job,
+  and a set that failed (`error`) has `warnings: []`. The rules are listed under
+  `GET /admin/riot/checks`.
 - `GET /admin/jobs` with `kind`, `status`, `limit` (1-100, default 20), newest first →
   `items[]` of `{id, kind, status, requested_by (username|null), requested_at,
   started_at, finished_at, message}`. `GET /admin/jobs/<id>` adds `params` and `result`;
@@ -1819,6 +1829,41 @@ files of both roots that no row names; see `docs/knowledge/ops-runbook.md` → "
   counts: {pending, approved, rejected, obsolete}}` (global counts).
   `obsolete` (S17): a pending proposal the sync rules no longer produce, set by
   `flask riot recheck-pending` (`decided_by` null); it is final, like approved and rejected.
+- `GET /admin/riot/checks` (F13-i G2, `api_admin.list_card_checks`, read only) with `rule` (one
+  of the rule names below), `page` ≥ 1, `per_page` 50, 100 or 200 (default 50; any other value or
+  an unknown parameter → 400 `validation_error`, "Invalid query parameters") → `items[]` of
+  `{set_id, card_id, card ("SET-ID", what `GET /admin/cards?q=` finds), name, rule, message}`
+  ordered by set, card id (natural) and rule; `meta = {page, per_page, total (after the rule
+  filter), pages, errors (rules that raised; logged), rules (every rule name, in order),
+  by_rule: {rule: count} (the whole catalog, whatever the filter)}`. Computed on read from the
+  stored catalog with one SELECT (about 40 ms for the 1877 cards of 2026-12-02 on the test
+  SQLite: 11 ms the SELECT, 19 ms the rules); a page beyond the last is `items: []`. Rules
+  (`app/services/card_sanity.py`; copies = a set id ending in `X` and `PLAT`, checked only by the
+  first two):
+  - `empty_type`: no type (blank). Tokens and copies included.
+  - `empty_domain`: no domain, except a Battlefield (primary type).
+  - `unit_without_might`: primary type Unit (`Champion Unit`, `Unit Gear`, ...) and might NULL
+    (0 is a might).
+  - `spell_with_might`: primary type Spell and a might other than NULL or 0.
+  - `domain_out_of_block`: a set numbers its main-deck cards in domain blocks. Among a base
+    set's cards with a plain number, one colour (not Colorless, not a Legend pair), type
+    Unit / Spell / Gear and a rarity other than Showcase, in number order: a card whose two
+    neighbours share a domain other than its own.
+  - `rarity_out_of_order`: the same cards with rarity Common..Epic, split into blocks where the
+    domain changes; a card whose two neighbours are in order (lower ≤ higher) but whose rarity
+    is not between theirs. A set whose blocks go down in rarity at least as often as up has no
+    rarity order (a starter set: OGS) and is skipped. When two adjacent cards are both out of
+    order (one wrong rarity makes its neighbour look wrong), the names decide: a block lists
+    each rarity alphabetically, so only the card whose name continues the run of its
+    neighbour's rarity is reported (both when the names do not tell). This drops the three
+    false positives of the audit of 2026-12-02 (VEN-054, VEN-101, OGS-008) and keeps its five
+    confirmed errors.
+  - `champion_outside_legend_domains`: a Champion Unit whose domains are not all among those of
+    a Legend of its champion in the same set (champion = the unit's name before the comma; a
+    Legend whose tags include it). No such Legend: nothing reported.
+  - `sibling_mismatch`: the base-set printings of one name and type family (alt arts, runes,
+    tokens; not copies, not signed or special ids containing `s` or `fnd`) whose domain differs
+    from the majority of the group (every one when there is no majority).
 - `POST /admin/riot/changes/<id>/approve`: pending only (else 409 `change_decided`); the
   card must still hold the old value (else 409 `change_stale`, nothing written). Numbers are
   parsed back to int; an approved `image_url` re-downloads the image over the card's file
@@ -1838,6 +1883,11 @@ files of both roots that no row names; see `docs/knowledge/ops-runbook.md` → "
   `GET /admin/cardmarket/status` (one definition: `cardmarket_log.health`). The whole overview
   is at most twelve SQL statements beyond the session user (the Cardmarket part adds five:
   newest load day, its history rows, latest job, unmatched and unmapped COUNTs).
+- `GET /admin/overview` gains `card_checks` (F13-i G2, additive): `{total, by_rule: {rule:
+  count}}`, every rule of `GET /admin/riot/checks` (zeros included) over the whole stored
+  catalog, computed on read. The two card counters and the checks share one SELECT of the cards
+  (it replaces the two card COUNTs), so the overview is eleven statements beyond the session
+  user; a rule that raises is logged and left out of the counts.
 
 ### Cardmarket load log (CM-a)
 
