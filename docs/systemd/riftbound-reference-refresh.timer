@@ -1,0 +1,13 @@
+# Weekly reference snapshots on Sunday at 05:30 Madrid time (F13-i G3), after the
+# 04:00 weekly backup and before the 06:30 Cardmarket load.
+# Persistent: a run missed while the host was off happens at the next boot.
+[Unit]
+Description=Riftbound reference snapshots on Sunday at 05:30 Europe/Madrid
+
+[Timer]
+OnCalendar=Sun *-*-* 05:30:00 Europe/Madrid
+Persistent=true
+Unit=riftbound-reference-refresh.service
+
+[Install]
+WantedBy=timers.target

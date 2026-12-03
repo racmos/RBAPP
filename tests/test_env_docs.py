@@ -49,3 +49,12 @@ def test_the_totp_encryption_key_is_in_both():
     lines = EXAMPLE.read_text(encoding='utf-8').splitlines()
     assert 'TOTP_ENCRYPTION_KEY=' in lines
     assert 'Fernet.generate_key()' in EXAMPLE.read_text(encoding='utf-8')
+
+
+def test_the_reference_settings_are_documented():
+    """F13-i G3: the README documents them; the owner appends the lines of
+    docs/knowledge/env-additions-f13i.txt to `.env.example`."""
+    assert {'REFERENCE_DIR', 'REFERENCE_USER_AGENT'} <= _readme_variables()
+    additions = (ROOT / 'docs' / 'knowledge' / 'env-additions-f13i.txt').read_text(
+        encoding='utf-8')
+    assert {'REFERENCE_DIR', 'REFERENCE_USER_AGENT'} <= set(ASSIGNMENT.findall(additions))

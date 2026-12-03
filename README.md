@@ -46,6 +46,8 @@ Settings come from environment variables only (see [.env.example](.env.example),
 | `PRODUCT_IMAGES_DIR` | Absolute path of the product images directory, served at `/riftbound/media/products/` and written by the admin upload (default `<project>/data/product-images`, git-ignored; a relative path stops the app) |
 | `AVATAR_DIR` | Absolute path of the avatars directory: two WebP files per user (256 and 64 px), written by `POST /riftbound/api/v1/me/avatar` and served to signed-in users only (default `<project>/data/avatars`, git-ignored; a relative path stops the app; created on the first upload) |
 | `TOTP_ENCRYPTION_KEY` | Fernet key (URL-safe base64 of 32 bytes) that encrypts the two-factor (TOTP) secrets. Required in production; in development unset means two-factor authentication is unavailable. Generate it with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`, keep it only in the service environment and back it up apart from the database dumps: losing it means every user's 2FA must be reset (see `docs/knowledge/ops-runbook.md`) |
+| `REFERENCE_DIR` | Absolute path of the card reference snapshots `dotgg.json` and `piltover.json`, written weekly by `flask cards reference refresh` and read by `GET /riftbound/api/v1/admin/overview` (default `<project>/data/reference`, git-ignored; a relative path stops the app; created on the first refresh). See `docs/knowledge/ops-runbook.md` -> "Reference snapshots (F13-i G3)" |
+| `REFERENCE_USER_AGENT` | User-Agent of the reference refresh (default `RiftManager-reference-refresh/1.0`; printable ASCII, at most 200 characters; never a host name or an e-mail address in the code) |
 
 ## Running
 

@@ -1,6 +1,6 @@
 """Flask CLI command groups: `flask schema ...`, `flask users ...`, `flask jobs ...`,
 `flask bans ...`, `flask images ...`, `flask riot ...`, `flask sessions ...`,
-`flask reset ...` and `flask config ...`."""
+`flask reset ...`, `flask config ...` and `flask cards ...`."""
 
 
 def register_cli(app):
@@ -23,3 +23,5 @@ def register_cli(app):
     app.cli.add_command(reset_cli)
     from app.cli.config import config_cli
     app.cli.add_command(config_cli)
+    from app.cli.cards import cards_cli
+    app.cli.add_command(cards_cli)

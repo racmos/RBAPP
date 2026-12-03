@@ -39,10 +39,12 @@ UNITS = ['riftbound-jobs.service', 'riftbound-jobs.timer', 'riftbound-daily.serv
          'riftbound-backup-prune.service', 'riftbound-backup-prune.timer',
          # F12-e: the alert unit and the hourly host checks
          'riftbound-alert@.service', 'riftbound-check-host.service',
-         'riftbound-check-host.timer']
+         'riftbound-check-host.timer',
+         # F13-i G3: the weekly reference snapshots
+         'riftbound-reference-refresh.service', 'riftbound-reference-refresh.timer']
 
 
-def test_exactly_the_twenty_three_templates_exist():
+def test_exactly_the_twenty_five_templates_exist():
     assert sorted(p.name for p in SYSTEMD.iterdir() if p.is_file()) == sorted(UNITS)
     # F12-c: the one sub-folder holds the go-live drop-in template of the live unit, nothing else
     assert [p.name for p in SYSTEMD.iterdir() if p.is_dir()] == ['rbapp.service.d']
@@ -251,7 +253,8 @@ ALERTED = ['riftbound-jobs.service', 'riftbound-daily.service', 'riftbound-daily
            'riftbound-riot-sync-am.service', 'riftbound-riot-sync-pm.service',
            'riftbound-sessions-purge.service', 'riftbound-backup.service',
            'riftbound-backup-daily.service', 'riftbound-backup-weekly.service',
-           'riftbound-backup-prune.service', 'riftbound-check-host.service']
+           'riftbound-backup-prune.service', 'riftbound-check-host.service',
+           'riftbound-reference-refresh.service']
 
 
 def _unit_section(path):
@@ -303,3 +306,37 @@ def test_runbook_monitoring_section_names_every_unit():
     section = runbook.split('## Monitoring and alerts (F12-e)', 1)[1].split('\n## ', 1)[0]
     for name in ALERTED + ['riftbound-alert@.service', 'riftbound-check-host.timer']:
         assert name in section, name
+
+
+# --- F13-i G3: the weekly reference snapshots ----------------------------------------------------
+
+def test_reference_refresh_units():
+    service = _directives(SYSTEMD / 'riftbound-reference-refresh.service')
+    assert service['Type'] == 'oneshot'
+    assert service['ExecStart'] == (
+        f'/usr/bin/flock -n /run/riftbound-reference/refresh.lock {VENV_FLASK} '
+        'cards reference refresh')
+    assert service['RuntimeDirectory'] == 'riftbound-reference'
+    jobs_unit = _directives(SYSTEMD / 'riftbound-jobs.service')
+    for key in ('User', 'Group', 'WorkingDirectory', 'Environment', 'EnvironmentFile'):
+        assert service[key] == jobs_unit[key], key
+    assert service['OnFailure'] == 'riftbound-alert@%n.service'
+    assert service['After'] == 'network-online.target'
+    assert service['Wants'] == 'network-online.target'
+    timer = _directives(SYSTEMD / 'riftbound-reference-refresh.timer')
+    assert timer['OnCalendar'] == 'Sun *-*-* 05:30:00 Europe/Madrid'
+    assert timer['Persistent'] == 'true'
+    assert timer['Unit'] == 'riftbound-reference-refresh.service'
+    assert timer['WantedBy'] == 'timers.target'
+
+
+def test_runbook_reference_snapshots_section():
+    runbook = (REPO / 'docs' / 'knowledge' / 'ops-runbook.md').read_text(encoding='utf-8')
+    section = runbook.split('## Reference snapshots (F13-i G3)', 1)[1].split('\n## ', 1)[0]
+    for needle in ('riftbound-reference-refresh.service', 'riftbound-reference-refresh.timer',
+                   'systemctl enable --now riftbound-reference-refresh.timer',
+                   'systemctl disable --now riftbound-reference-refresh.timer',
+                   'flask cards reference refresh --dry-run', 'flask cards reference refresh',
+                   'flask cards reference status', 'STALE', 'REFERENCE_DIR',
+                   'REFERENCE_USER_AGENT', 'robots.txt', 'never calls', 'terms'):
+        assert needle in section, needle
