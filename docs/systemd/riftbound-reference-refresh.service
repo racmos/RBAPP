@@ -1,0 +1,29 @@
+# Weekly reference snapshots (F13-i G3): flask cards reference refresh fetches the
+# two community card databases (dotgg and Piltover Archive) into REFERENCE_DIR
+# (dotgg.json, piltover.json). The Riot sync never calls those sites; it only
+# reads the files. One polite run: robots.txt first, one request per second,
+# REFERENCE_USER_AGENT; a failing source keeps its previous file. Exit 1 only when
+# every source failed, which starts the alert below.
+# Same placeholders as docs/riftbound.service and riftbound-jobs.service.
+# Install, run by hand and rollback: docs/knowledge/ops-runbook.md ->
+# "Reference snapshots (F13-i G3)". Not installing the timer disables the refresh.
+[Unit]
+Description=Refresh the Riftbound card reference snapshots
+After=network-online.target
+Wants=network-online.target
+# A failure posts an alert (F12-e, docs/knowledge/ops-runbook.md ->
+# "Monitoring and alerts (F12-e)").
+OnFailure=riftbound-alert@%n.service
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/riftbound
+Environment="PATH=/var/www/riftbound/venv/bin"
+Environment="FLASK_APP=wsgi.py"
+EnvironmentFile=/etc/riftbound/riftbound.env
+# /run/riftbound-reference holds the lock; flock -n exits at once while a previous
+# run still holds it, so two refreshes never overlap.
+RuntimeDirectory=riftbound-reference
+ExecStart=/usr/bin/flock -n /run/riftbound-reference/refresh.lock /var/www/riftbound/venv/bin/flask cards reference refresh

@@ -70,7 +70,9 @@ class TestOverview:
             'card_checks': {'total': 8, 'by_rule': {
                 'empty_type': 4, 'empty_domain': 4, 'unit_without_might': 0,
                 'spell_with_might': 0, 'domain_out_of_block': 0, 'rarity_out_of_order': 0,
-                'champion_outside_legend_domains': 0, 'sibling_mismatch': 0}}}
+                'champion_outside_legend_domains': 0, 'sibling_mismatch': 0}},
+            # F13-i G3: no reference snapshot in the test's REFERENCE_DIR
+            'reference': {'dotgg': None, 'piltover': None}}
 
     def test_an_empty_catalog_counts_zeros(self, admin_client):
         body = admin_client.get(URL).get_json()
@@ -176,3 +178,57 @@ class TestCardmarketBlock:
         block = admin_client.get(URL).get_json()['data']['cardmarket']
         assert block['last_load'] == {'date': '2029-12-31', 'status': 'partial'}
         assert block['loaded_today'] is False
+
+
+class TestReferenceBlock:
+    """F13-i G3 S5: the reference snapshots, read from REFERENCE_DIR (no network, no SQL)."""
+
+    @staticmethod
+    def _snapshot(root, name, when):
+        from app.services import card_reference as ref
+        from app.services import card_reference_sources as src
+        from tests.reference_helpers import fixture_text
+        ref.write_snapshot(name, src.parse_dotgg(fixture_text('dotgg_getcards.json')),
+                           root=root, now=when)
+
+    def test_without_snapshots(self, admin_client, app, tmp_path):
+        app.config['REFERENCE_DIR'] = str(tmp_path / 'missing')
+        body = admin_client.get(URL).get_json()['data']
+        assert body['reference'] == {'dotgg': None, 'piltover': None}
+
+    def test_with_a_fresh_and_a_stale_snapshot(self, admin_client, app, tmp_path,
+                                               frozen_clock):
+        app.config['REFERENCE_DIR'] = str(tmp_path)
+        self._snapshot(tmp_path, 'dotgg', datetime(2029, 12, 29, 12, 0))
+        self._snapshot(tmp_path, 'piltover', datetime(2029, 11, 1, 12, 0))
+        body = admin_client.get(URL).get_json()['data']
+        assert body['reference'] == {
+            'dotgg': {'fetched_at': '2029-12-29T12:00:00+00:00', 'count': 20, 'age_days': 3,
+                      'stale': False},
+            'piltover': {'fetched_at': '2029-11-01T12:00:00+00:00', 'count': 20,
+                         'age_days': 61, 'stale': True}}
+
+    def test_a_corrupt_snapshot_is_null(self, admin_client, app, tmp_path):
+        app.config['REFERENCE_DIR'] = str(tmp_path)
+        (tmp_path / 'dotgg.json').write_text('not json', encoding='utf-8')
+        assert admin_client.get(URL).get_json()['data']['reference']['dotgg'] is None
+
+    def test_the_snapshots_add_no_statement(self, admin_client, app, catalog, tmp_path):
+        def count_statements():
+            counted = []
+
+            def before(conn, cursor, statement, parameters, context, executemany):
+                counted.append(statement)
+
+            event.listen(db.engine, 'before_cursor_execute', before)
+            try:
+                assert admin_client.get(URL).status_code == 200
+            finally:
+                event.remove(db.engine, 'before_cursor_execute', before)
+            return len(counted)
+
+        app.config['REFERENCE_DIR'] = str(tmp_path)
+        without = count_statements()
+        self._snapshot(tmp_path, 'dotgg', datetime(2029, 12, 29))
+        self._snapshot(tmp_path, 'piltover', datetime(2029, 12, 29))
+        assert count_statements() == without

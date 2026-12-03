@@ -1,0 +1,458 @@
+[
+ {
+  "id": "OGN-001",
+  "name": "Blazing Scorcher",
+  "supertype": "",
+  "type": [
+   "Unit"
+  ],
+  "color": [
+   "Fury"
+  ],
+  "cost": "5",
+  "power": "0",
+  "might": "5",
+  "mightBonus": null,
+  "rarity": "Common",
+  "set_name": "Origins",
+  "promo": "0"
+ },
+ {
+  "id": "OGN-007",
+  "name": "Fury Rune",
+  "supertype": "Basic",
+  "type": [
+   "Rune"
+  ],
+  "color": [
+   "Fury"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Common",
+  "set_name": "Origins",
+  "promo": "0"
+ },
+ {
+  "id": "OGN-066a",
+  "name": "Ahri - Alluring",
+  "supertype": "Champion",
+  "type": [
+   "Unit"
+  ],
+  "color": [
+   "Calm"
+  ],
+  "cost": "5",
+  "power": "1",
+  "might": "4",
+  "mightBonus": null,
+  "rarity": "Showcase",
+  "set_name": "Origins",
+  "promo": "0"
+ },
+ {
+  "id": "OGN-251",
+  "name": "Jinx - Loose Cannon",
+  "supertype": "",
+  "type": [
+   "Legend"
+  ],
+  "color": [
+   "Fury",
+   "Chaos"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Rare",
+  "set_name": "Origins",
+  "promo": "0"
+ },
+ {
+  "id": "OGN-255",
+  "name": "Ahri - Nine-Tailed Fox",
+  "supertype": "",
+  "type": [
+   "Legend"
+  ],
+  "color": [
+   "Calm",
+   "Mind"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Rare",
+  "set_name": "Origins",
+  "promo": "0"
+ },
+ {
+  "id": "OGN-255-P",
+  "name": "Ahri - Nine-Tailed Fox (Origins Release Event Promo)",
+  "supertype": null,
+  "type": [
+   "Legend"
+  ],
+  "color": [
+   "Calm",
+   "Mind"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Rare",
+  "set_name": "Origins",
+  "promo": "1"
+ },
+ {
+  "id": "OGN-263-a",
+  "name": "Teemo - Swift Scout (Worlds Bundle 2025 Promo)",
+  "supertype": null,
+  "type": [
+   "Legend"
+  ],
+  "color": [
+   "Mind",
+   "Chaos"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Showcase",
+  "set_name": "Origins",
+  "promo": "1"
+ },
+ {
+  "id": "OGN-271",
+  "name": "Recruit // Buff",
+  "supertype": "Token",
+  "type": [
+   "Unit"
+  ],
+  "color": [
+   "Colorless"
+  ],
+  "cost": "0",
+  "power": "0",
+  "might": "1",
+  "mightBonus": null,
+  "rarity": "Common",
+  "set_name": "Origins",
+  "promo": "0"
+ },
+ {
+  "id": "OGN-275",
+  "name": "Altar to Unity",
+  "supertype": "",
+  "type": [
+   "Battlefield"
+  ],
+  "color": [
+   "Colorless"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Uncommon",
+  "set_name": "Origins",
+  "promo": "0"
+ },
+ {
+  "id": "OGN-279/298",
+  "name": "Fortified Position (Oversized)",
+  "supertype": null,
+  "type": [
+   "Battlefield"
+  ],
+  "color": [
+   "Colorless"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Uncommon",
+  "set_name": "Proving Grounds",
+  "promo": "1"
+ },
+ {
+  "id": "SFD-034",
+  "name": "Feral Strength",
+  "supertype": "",
+  "type": [
+   "Spell"
+  ],
+  "color": [
+   "Calm"
+  ],
+  "cost": "2",
+  "power": "0",
+  "might": "",
+  "mightBonus": null,
+  "rarity": "Common",
+  "set_name": "Spiritforged",
+  "promo": "0"
+ },
+ {
+  "id": "SFD-227",
+  "name": "Ahri - Inquisitive",
+  "supertype": "Champion",
+  "type": [
+   "Unit"
+  ],
+  "color": [
+   "Mind"
+  ],
+  "cost": "3",
+  "power": "1",
+  "might": "3",
+  "mightBonus": null,
+  "rarity": "Showcase",
+  "set_name": "Spiritforged",
+  "promo": "0"
+ },
+ {
+  "id": "SFD-227-STAR",
+  "name": "Ahri - Inquisitive",
+  "supertype": "Champion",
+  "type": [
+   "Unit"
+  ],
+  "color": [
+   "Mind"
+  ],
+  "cost": "3",
+  "power": "1",
+  "might": "3",
+  "mightBonus": null,
+  "rarity": "Showcase",
+  "set_name": "Spiritforged",
+  "promo": "0"
+ },
+ {
+  "id": "UNL-053",
+  "name": "Scuttle Crab",
+  "supertype": "",
+  "type": [
+   "Unit"
+  ],
+  "color": [
+   "Calm"
+  ],
+  "cost": "2",
+  "power": "0",
+  "might": "0",
+  "mightBonus": null,
+  "rarity": "Rare",
+  "set_name": "Unleashed",
+  "promo": "0"
+ },
+ {
+  "id": "UNL-T01g",
+  "name": "Baron Pit // Gold",
+  "supertype": "Token",
+  "type": [
+   "Battlefield"
+  ],
+  "color": [
+   "Colorless"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Common",
+  "set_name": "Unleashed",
+  "promo": "0"
+ },
+ {
+  "id": "VEN-021A",
+  "name": "Akali - Deadly Weapon",
+  "supertype": "Champion",
+  "type": [
+   "Unit"
+  ],
+  "color": [
+   "Fury"
+  ],
+  "cost": "3",
+  "power": "0",
+  "might": "3",
+  "mightBonus": null,
+  "rarity": "Showcase",
+  "set_name": "Vendetta",
+  "promo": "0"
+ },
+ {
+  "id": "VEN-058",
+  "name": "Patched Porobot",
+  "supertype": "",
+  "type": [
+   "Unit",
+   "Gear"
+  ],
+  "color": [
+   "Mind"
+  ],
+  "cost": "2",
+  "power": "0",
+  "might": "2",
+  "mightBonus": null,
+  "rarity": "Uncommon",
+  "set_name": "Vendetta",
+  "promo": "0"
+ },
+ {
+  "id": "RAD-106",
+  "name": "The Good Stuff",
+  "supertype": "",
+  "type": [
+   "Gear"
+  ],
+  "color": [
+   "Chaos"
+  ],
+  "cost": "3",
+  "power": "1",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Uncommon",
+  "set_name": "Radiance",
+  "promo": "0"
+ },
+ {
+  "id": "RAD-R04",
+  "name": "Body Rune",
+  "supertype": "Basic",
+  "type": [
+   "Rune"
+  ],
+  "color": [
+   "Body"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Common",
+  "set_name": "Radiance",
+  "promo": "0"
+ },
+ {
+  "id": "RAD-R04A",
+  "name": "Body Rune",
+  "supertype": "Basic",
+  "type": [
+   "Rune"
+  ],
+  "color": [
+   "Body"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Showcase",
+  "set_name": "Radiance",
+  "promo": "0"
+ },
+ {
+  "id": "RAD-SP1",
+  "name": "Ahri - Confident",
+  "supertype": "Champion",
+  "type": [
+   "Unit"
+  ],
+  "color": [
+   "Calm"
+  ],
+  "cost": "4",
+  "power": "1",
+  "might": "4",
+  "mightBonus": null,
+  "rarity": "Showcase",
+  "set_name": "Radiance",
+  "promo": "0"
+ },
+ {
+  "id": "RAD-T02",
+  "name": "Bomb",
+  "supertype": "Token",
+  "type": [
+   "Gear"
+  ],
+  "color": [
+   "Colorless"
+  ],
+  "cost": null,
+  "power": null,
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Common",
+  "set_name": "Radiance",
+  "promo": "0"
+ },
+ {
+  "id": "ARC-001",
+  "name": "Vi - Destructive (Chinese Arcane Box Set Promo)",
+  "supertype": "Champion",
+  "type": [
+   "Unit"
+  ],
+  "color": [
+   "Fury"
+  ],
+  "cost": "2",
+  "power": "1",
+  "might": "3",
+  "mightBonus": null,
+  "rarity": "Showcase",
+  "set_name": "Arcane Box Set",
+  "promo": "1"
+ },
+ {
+  "id": "VEN-155",
+  "name": "Kennen - Heart of the Tempest",
+  "supertype": "",
+  "type": [
+   "Legend"
+  ],
+  "color": [
+   "Order",
+   "Chaos"
+  ],
+  "cost": null,
+  "power": "0",
+  "might": null,
+  "mightBonus": null,
+  "rarity": "Rare",
+  "set_name": "Vendetta",
+  "promo": "0"
+ },
+ {
+  "id": "SFD-161",
+  "name": "B.F. Sword",
+  "supertype": "",
+  "type": [
+   "Gear"
+  ],
+  "color": [
+   "Order"
+  ],
+  "cost": "4",
+  "power": "0",
+  "might": null,
+  "mightBonus": "3",
+  "rarity": "Uncommon",
+  "set_name": "Spiritforged",
+  "promo": "0"
+ }
+]

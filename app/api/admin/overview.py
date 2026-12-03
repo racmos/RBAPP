@@ -4,7 +4,8 @@ Two set COUNTs and one SELECT of the cards (F13-i G2: it gives the two card coun
 and `card_checks`, the sanity findings of `card_sanity` over the whole catalog, computed
 on read), plus one `rbcardchanges` COUNT, the sets list and the latest `riot_sync` job,
 then the Cardmarket health of `cardmarket_log.health` (CM-e, five statements): eleven
-statements. Clients ignore unknown keys.
+statements. F13-i G3: `reference`, the two reference snapshots read from REFERENCE_DIR
+(`card_reference.overview`: files only, no SQL, no network). Clients ignore unknown keys.
 """
 from sqlalchemy import func
 
@@ -15,7 +16,7 @@ from app.models.card import RbCard
 from app.models.card_change import RbCardChange
 from app.models.job import RbJob
 from app.models.set import RbSet
-from app.services import card_sanity, cardmarket_log, riot_sync
+from app.services import card_reference, card_sanity, cardmarket_log, riot_sync
 from app.utils import clock
 
 
@@ -65,7 +66,8 @@ def overview():
         'last_sync': last_sync,
         'placeholder_sets': sorted(placeholders),
     }, 'cardmarket': _cardmarket(),
-        'card_checks': {'total': len(findings), 'by_rule': card_sanity.by_rule(findings)}})
+        'card_checks': {'total': len(findings), 'by_rule': card_sanity.by_rule(findings)},
+        'reference': card_reference.overview()})
 
 
 def _cardmarket() -> dict:

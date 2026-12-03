@@ -39,6 +39,8 @@ CONFIG_ENV_NAMES = (
     'RB_BIND', 'RB_WORKERS',
     # F12-c (gunicorn.conf.py)
     'RB_THREADS', 'RB_TIMEOUT',
+    # F13-i G3
+    'REFERENCE_DIR', 'REFERENCE_USER_AGENT',
 )
 
 # F9-d S2: one Fernet key per test session for the default `app` (2FA available in tests).
@@ -78,6 +80,8 @@ def app(tmp_path_factory):
         TOTP_ENCRYPTION_KEY=TEST_TOTP_KEY,
         CARD_IMAGES_DIR=str(unused_images / 'card-images'),
         PRODUCT_IMAGES_DIR=str(unused_images / 'product-images'),
+        # F13-i G3: no test reads the real reference snapshots
+        REFERENCE_DIR=str(unused_images / 'reference'),
     )
     
     # The fixture keeps one app context open for the whole test, so Flask-Login's

@@ -682,8 +682,8 @@ until the owner sets the webhook and the heartbeat URLs and installs the units. 
 - **`OnFailure=`**: every job and backup unit template (`riftbound-jobs.service`, `riftbound-daily.service`,
   `riftbound-daily-retry.service`, `riftbound-riot-sync-am.service`, `riftbound-riot-sync-pm.service`,
   `riftbound-sessions-purge.service`, `riftbound-backup.service`, `riftbound-backup-daily.service`,
-  `riftbound-backup-weekly.service`, `riftbound-backup-prune.service`, `riftbound-check-host.service`) has
-  `OnFailure=riftbound-alert@%n.service`: when the unit fails, systemd starts `riftbound-alert@.service` with the
+  `riftbound-backup-weekly.service`, `riftbound-backup-prune.service`, `riftbound-check-host.service`, and since
+  F13-i G3 `riftbound-reference-refresh.service`) has `OnFailure=riftbound-alert@%n.service`: when the unit fails, systemd starts `riftbound-alert@.service` with the
   unit's name, which posts `<unit> failed` and "Check: journalctl -u <unit> -n 50 --no-pager" (no log excerpt,
   no personal data). A job that ends `error` does **not** fail `riftbound-jobs.service` (the runner exits 0):
   missed jobs are caught by the heartbeats and the host checks.
@@ -1237,6 +1237,96 @@ cd frontend && npm ci && npm run build && npm run check:dist   # the frontend ch
 
 Rollback: check out the previous code, `venv/bin/flask db downgrade 0027_jobs_price_alerts` (structure
 back, empty), restart; the values come back only by restoring the dump.
+
+## Reference snapshots (F13-i G3)
+
+The card guard keeps two **reference snapshots**: what two community card databases, independent of Riot's
+gallery, say about every base printing (`{set, id, name, type, domain, energy, power, might, rarity}` in our
+vocabulary). Owner decision 2026-12-03: the server refreshes them weekly by a timer; **the Riot sync never calls
+these sites**, it only reads the files (from PR 4 of the card guard), so a site that is down, slow or changed can
+never block or break a sync. Design: `docs/requirements/F13/F13-i-card-data-guard-design.md` → G3.
+
+- **Sources**: dotgg / riftbound.gg bulk API (`api.dotgg.gg`, one request) → `dotgg.json`; Piltover Archive card
+  pages (`piltoverarchive.com/cards?page=1..N`, about 31 pages, at most 60) → `piltover.json`. Not used:
+  riftdb.gg (its robots.txt blocks bots) and Riftcodex (it copies Riot). Both sites are community services whose
+  terms we have not reviewed: running the refresh automatically is the owner's call (decided yes on 2026-12-03).
+- **Politeness**: User-Agent `REFERENCE_USER_AGENT` (default `RiftManager-reference-refresh/1.0`, no host name or
+  e-mail), robots.txt of each host read first (a disallowed path is never fetched and that source fails), one
+  request per second, 30 s timeout, no redirect followed, no cookie kept or sent, no credential. A 429 or 503 (or
+  any other answer than 200) stops that source at once, with no retry. A run is about 33 requests (2 dotgg,
+  1 + 31 Piltover) and takes about 35 s.
+- **Files**: `REFERENCE_DIR` (absolute path; unset = `<project>/data/reference`, git-ignored; a relative path stops
+  the app). `dotgg.json` / `piltover.json` = `{"source", "fetched_at" (UTC ISO), "count", "dropped", "cards"}`,
+  one card per line, written atomically (temp file + rename, mode 644). **A failing source keeps its previous
+  file untouched.** Promos, oversized cards and token variants are dropped (counted in `dropped`): the sync
+  compares base printings only.
+- **Stale**: a snapshot older than 30 days. `GET /admin/overview` shows `reference {dotgg, piltover}` with
+  `fetched_at`, `count`, `age_days`, `stale` (or null when the file is missing or unreadable).
+
+### Settings
+
+| Variable | Meaning |
+|---|---|
+| `REFERENCE_DIR` | Folder of the two snapshots; unset = `<project>/data/reference`. Must be writable by the service user (the timer's `User=`) and readable by the app |
+| `REFERENCE_USER_AGENT` | User-Agent of the refresh; unset = `RiftManager-reference-refresh/1.0`; printable ASCII, at most 200 characters |
+
+Commented lines for `.env.example`: `docs/knowledge/env-additions-f13i.txt`.
+
+### Run by hand
+
+As the service user, in the deployed checkout, with its environment:
+
+```bash
+venv/bin/flask cards reference refresh --dry-run      # fetch and read both sources, write nothing
+venv/bin/flask cards reference refresh                # fetch and write dotgg.json and piltover.json
+venv/bin/flask cards reference refresh --source dotgg # one source only (dotgg | piltover | all)
+venv/bin/flask cards reference status                 # date, cards, age, STALE or missing (no network)
+```
+
+Output (one line per source; exit 0 when at least one source was read, 1 when every one failed; the dotgg
+figures are those of the API on 2026-12-03):
+
+```
+dotgg: 1459 cards, 478 dropped (promo 462, unknown_id 16); written to <REFERENCE_DIR>/dotgg.json
+piltover: FAILED: piltoverarchive.com answered 429: stopped without retrying. The previous snapshot is kept (fetched 2026-11-29T04:30:12+00:00).
+```
+
+`status`:
+
+```
+dotgg: fetched 2026-12-06T04:30:05+00:00, 1459 cards, 0 days old
+piltover: fetched 2026-11-01T04:30:40+00:00, <n> cards, 35 days old, STALE
+```
+
+A `FAILED` line names the reason: `robots.txt of <host> disallows <path>: not fetched` (the site no longer allows
+us: stop and decide whether to drop the source), `<host> answered 429/503: stopped without retrying` (try again
+next week or by hand later), `page N of piltoverarchive.com is not in the expected format` / `the answer of
+api.dotgg.gg is not in the expected format` (the site changed: the parser in
+`app/services/card_reference_sources.py` needs an update), `<host> could not be reached (<error>)`, `the snapshot could not be written (<error>)` (check that
+`REFERENCE_DIR` exists or can be created and is writable by the user running the command). A large
+`dropped` count with an unknown reason after a site change is a hint too.
+
+### Install the timer (owner)
+
+1. Deploy the G3 commit (pull + restart: `config.py` and the overview changed).
+2. Optional: set `REFERENCE_DIR` / `REFERENCE_USER_AGENT` in the service environment file; check with
+   `flask config check`.
+3. One run by hand as the service user (above): `--dry-run` first, then for real, then `status`.
+4. `sudo cp docs/systemd/riftbound-reference-refresh.{service,timer} /etc/systemd/system/` (adapt user, paths and
+   `EnvironmentFile=` like the other units), `sudo systemctl daemon-reload`,
+   `sudo systemctl enable --now riftbound-reference-refresh.timer`;
+   `systemctl list-timers riftbound-reference-refresh.timer` (Sunday 05:30 Europe/Madrid, `Persistent=true`).
+5. Logs: `journalctl -u riftbound-reference-refresh.service -n 20 --no-pager`. When every source fails the unit
+   fails and `OnFailure=` posts an alert ("Monitoring and alerts (F12-e)"); one failing source does not alert
+   (its snapshot just ages and the overview shows it STALE after 30 days).
+
+### Disable or roll back
+
+The refresh only runs when the timer is installed: **not installing it disables it**. To stop it:
+`sudo systemctl disable --now riftbound-reference-refresh.timer`, remove the two files from
+`/etc/systemd/system/`, `sudo systemctl daemon-reload`. The snapshot files can be deleted (`REFERENCE_DIR`): the
+overview then shows `null` and nothing else uses them until PR 4 of the card guard. Reverting the code removes
+the command and the overview field (deploy with a restart).
 
 ## Missing promo cards (CM-h)
 

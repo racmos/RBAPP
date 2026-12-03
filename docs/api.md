@@ -1928,6 +1928,13 @@ files of both roots that no row names; see `docs/knowledge/ops-runbook.md` → "
   catalog, computed on read. The two card counters and the checks share one SELECT of the cards
   (it replaces the two card COUNTs), so the overview is eleven statements beyond the session
   user; a rule that raises is logged and left out of the counts.
+- `GET /admin/overview` gains `reference` (F13-i G3, additive): `{dotgg: snap | null,
+  piltover: snap | null}` with `snap = {fetched_at ("2026-12-06T04:30:05+00:00", UTC),
+  count (cards in the snapshot), age_days (whole days since fetched_at), stale (older than
+  30 days)}`; `null` when the file is missing or unreadable. Read from the two snapshot files
+  under `REFERENCE_DIR` written by `flask cards reference refresh` (no SQL, no network: the
+  statement count is unchanged). Runbook: `docs/knowledge/ops-runbook.md` → "Reference
+  snapshots (F13-i G3)".
 
 ### Cardmarket load log (CM-a)
 

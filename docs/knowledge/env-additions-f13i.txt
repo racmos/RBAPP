@@ -1,0 +1,8 @@
+
+# Card reference snapshots (F13-i G3): folder of dotgg.json and
+# piltover.json, written weekly by `flask cards reference refresh`.
+# Absolute path; empty = <project>/data/reference (git-ignored).
+REFERENCE_DIR=
+# User-Agent of the reference refresh; empty =
+# RiftManager-reference-refresh/1.0. Printable ASCII, max 200 chars.
+REFERENCE_USER_AGENT=

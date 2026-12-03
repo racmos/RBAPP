@@ -66,6 +66,15 @@ DEFAULT_PRODUCT_IMAGES_DIR = str(Path(__file__).resolve().parent / 'data' / 'pro
 # (`/data/`). Overridden by AVATAR_DIR, same rules as CARD_IMAGES_DIR.
 DEFAULT_AVATAR_DIR = str(Path(__file__).resolve().parent / 'data' / 'avatars')
 
+# Reference snapshots of the card guard (F13-i G3): dotgg.json and piltover.json. Git-ignored
+# (`/data/`). Overridden by REFERENCE_DIR, same rules as CARD_IMAGES_DIR.
+DEFAULT_REFERENCE_DIR = str(Path(__file__).resolve().parent / 'data' / 'reference')
+
+# User-Agent of `flask cards reference refresh` (F13-i G3): names the tool, never a host
+# name or an e-mail. Overridden by REFERENCE_USER_AGENT.
+DEFAULT_REFERENCE_USER_AGENT = 'RiftManager-reference-refresh/1.0'
+REFERENCE_USER_AGENT_MAX = 200
+
 _TRUE_WORDS = frozenset({'1', 'true', 'yes', 'on'})
 _FALSE_WORDS = frozenset({'0', 'false', 'no', 'off'})
 
@@ -126,14 +135,27 @@ def _spa_csp_setting(environ: Mapping[str, str]) -> str:
 
 
 def _images_dir_setting(environ: Mapping[str, str], name: str, default: str) -> str:
-    """CARD_IMAGES_DIR / PRODUCT_IMAGES_DIR / AVATAR_DIR: blank keeps `default` (under
-    <project>/data); a relative path stops the app in every environment (it would depend on
-    the working directory). The directory is created on first write, not here."""
+    """CARD_IMAGES_DIR / PRODUCT_IMAGES_DIR / AVATAR_DIR / REFERENCE_DIR (F13-i G3): blank
+    keeps `default` (under <project>/data); a relative path stops the app in every environment
+    (it would depend on the working directory). The directory is created on first write, not
+    here."""
     text = (environ.get(name) or '').strip()
     if not text:
         return default
     if not os.path.isabs(text):
         raise ConfigError(f'{name} must be an absolute path')
+    return text
+
+
+def _user_agent_setting(environ: Mapping[str, str]) -> str:
+    """REFERENCE_USER_AGENT (F13-i G3): blank keeps the default; anything but printable ASCII
+    of at most REFERENCE_USER_AGENT_MAX characters stops the app (it becomes a header)."""
+    text = (environ.get('REFERENCE_USER_AGENT') or '').strip()
+    if not text:
+        return DEFAULT_REFERENCE_USER_AGENT
+    if len(text) > REFERENCE_USER_AGENT_MAX or not all(' ' <= ch <= '~' for ch in text):
+        raise ConfigError('REFERENCE_USER_AGENT must be printable ASCII text of at most '
+                          f'{REFERENCE_USER_AGENT_MAX} characters')
     return text
 
 
@@ -177,6 +199,10 @@ def load_settings(env: str, environ: Mapping[str, str]) -> dict[str, Any]:
     settings['PRODUCT_IMAGES_DIR'] = _images_dir_setting(
         environ, 'PRODUCT_IMAGES_DIR', DEFAULT_PRODUCT_IMAGES_DIR)
     settings['AVATAR_DIR'] = _images_dir_setting(environ, 'AVATAR_DIR', DEFAULT_AVATAR_DIR)
+    # F13-i G3: the reference snapshots and the User-Agent of their weekly refresh.
+    settings['REFERENCE_DIR'] = _images_dir_setting(
+        environ, 'REFERENCE_DIR', DEFAULT_REFERENCE_DIR)
+    settings['REFERENCE_USER_AGENT'] = _user_agent_setting(environ)
     # F9-d: Fernet key of the TOTP secrets; checked by `validate_settings` (never logged).
     settings['TOTP_ENCRYPTION_KEY'] = (environ.get('TOTP_ENCRYPTION_KEY') or '').strip() or None
     settings.update(_session_settings(env, environ))

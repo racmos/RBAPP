@@ -232,3 +232,69 @@ class TestTotpEncryptionKey:
     def test_the_default_test_app_has_a_valid_key(self, app):
         from cryptography.fernet import Fernet
         Fernet(app.config['TOTP_ENCRYPTION_KEY'])
+
+
+# ---------------------------------------------------------------------------
+# F13-i G3 S3: REFERENCE_DIR (same rules as CARD_IMAGES_DIR) and REFERENCE_USER_AGENT
+# ---------------------------------------------------------------------------
+
+DEFAULT_REFERENCE_DIR = str(PROJECT_DIR / 'data' / 'reference')
+
+
+def _app_with(clean_env, name, value=None):
+    clean_env.setenv('RB_ENV', 'testing')
+    if value is not None:
+        clean_env.setenv(name, value)
+    return create_app(TESTING=True, SQLALCHEMY_DATABASE_URI='sqlite:///:memory:',
+                      SECRET_KEY='test-secret-key')
+
+
+class TestReferenceDir:
+    @pytest.mark.parametrize('value', [None, '', '   '])
+    def test_unset_or_blank_is_data_reference_in_the_project(self, clean_env, value):
+        app = _app_with(clean_env, 'REFERENCE_DIR', value)
+        assert app.config['REFERENCE_DIR'] == DEFAULT_REFERENCE_DIR
+
+    def test_an_absolute_path_is_used_stripped(self, clean_env, tmp_path):
+        app = _app_with(clean_env, 'REFERENCE_DIR', f'  {tmp_path / "reference"}  ')
+        assert app.config['REFERENCE_DIR'] == str(tmp_path / 'reference')
+
+    def test_the_directory_is_not_created_at_startup(self, clean_env, tmp_path):
+        _app_with(clean_env, 'REFERENCE_DIR', str(tmp_path / 'reference'))
+        assert not (tmp_path / 'reference').exists()
+
+    @pytest.mark.parametrize('value', ['reference', './data/reference', '~/reference',
+                                       'data/../reference'])
+    def test_a_relative_path_stops_the_app(self, clean_env, value):
+        with pytest.raises(ConfigError) as err:
+            _app_with(clean_env, 'REFERENCE_DIR', value)
+        assert str(err.value) == 'REFERENCE_DIR must be an absolute path'
+
+    @pytest.mark.parametrize('env', ['development', 'testing', 'production'])
+    def test_the_rule_holds_in_every_environment(self, env, tmp_path):
+        with pytest.raises(ConfigError, match='^REFERENCE_DIR must be an absolute path$'):
+            load_settings(env, {'REFERENCE_DIR': 'relative'})
+        assert load_settings(env, {})['REFERENCE_DIR'] == DEFAULT_REFERENCE_DIR
+        assert load_settings(env, {'REFERENCE_DIR': str(tmp_path)})['REFERENCE_DIR'] == str(tmp_path)
+
+    def test_the_default_is_git_ignored(self):
+        lines = (PROJECT_DIR / '.gitignore').read_text(encoding='utf-8').splitlines()
+        assert '/data/' in lines
+
+
+class TestReferenceUserAgent:
+    @pytest.mark.parametrize('value', [None, '', '   '])
+    def test_unset_or_blank_is_the_default(self, clean_env, value):
+        app = _app_with(clean_env, 'REFERENCE_USER_AGENT', value)
+        assert app.config['REFERENCE_USER_AGENT'] == 'RiftManager-reference-refresh/1.0'
+
+    def test_a_value_is_used_stripped(self, clean_env):
+        app = _app_with(clean_env, 'REFERENCE_USER_AGENT', '  RiftManager/2.0 (ops)  ')
+        assert app.config['REFERENCE_USER_AGENT'] == 'RiftManager/2.0 (ops)'
+
+    @pytest.mark.parametrize('value', ['bad\tagent', 'café/1.0', 'x' * 201])
+    def test_a_value_that_is_not_a_short_ascii_line_stops_the_app(self, value):
+        with pytest.raises(ConfigError) as err:
+            load_settings('production', {'REFERENCE_USER_AGENT': value})
+        assert str(err.value) == ('REFERENCE_USER_AGENT must be printable ASCII text of at '
+                                  'most 200 characters')
