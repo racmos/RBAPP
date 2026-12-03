@@ -24,7 +24,8 @@
       "cardsWithoutImage": "Cards without image",
       "pendingChanges": "Pending changes",
       "activeSets": "Sets in an active window",
-      "lastSync": "Last sync"
+      "lastSync": "Last sync",
+      "cardChecks": "Card check findings"
     },
     "riotTitle": "Riot",
     "noSync": "No sync yet.",
@@ -295,6 +296,34 @@
     "trigger": {
       "schedule": "Scheduled",
       "manual": "Manual"
+    },
+    "locked_one": "{{count}} locked field was kept",
+    "locked_other": "{{count}} locked fields were kept",
+    "warnings_one": "{{set}}: {{count}} card check warning",
+    "warnings_other": "{{set}}: {{count}} card check warnings",
+    "warning": "{{card}} · {{rule}}: {{message}}",
+    "warningsMore_one": "and {{count}} more",
+    "warningsMore_other": "and {{count}} more",
+    "checks": {
+      "title": "Card checks",
+      "hint": "Read-only checks of the stored catalog; each sync also lists those of its sets. Fix a card in Admin → Cards.",
+      "rule": "Rule",
+      "allRules": "All rules ({{count}})",
+      "ruleOption": "{{label}} ({{count}})",
+      "empty": "No findings",
+      "emptyBody": "Every check passed.",
+      "errors_one": "{{count}} check could not run; see the server log.",
+      "errors_other": "{{count}} checks could not run; see the server log."
+    },
+    "rules": {
+      "empty_type": "Empty type",
+      "empty_domain": "Empty domain",
+      "unit_without_might": "Unit without might",
+      "spell_with_might": "Spell with might",
+      "domain_out_of_block": "Domain out of its block",
+      "rarity_out_of_order": "Rarity out of order",
+      "champion_outside_legend_domains": "Champion outside its legend",
+      "sibling_mismatch": "Other printings differ"
     }
   },
   "cardmarket": {

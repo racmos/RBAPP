@@ -199,3 +199,32 @@ describe('OverviewPage (F13-a S6)', () => {
     expect(screen.queryByRole('region', { name: 'Cardmarket' })).toBeNull();
   });
 });
+
+describe('OverviewPage card checks (F13-i G2)', () => {
+  it('shows the card check findings and links to the Riot screen', { timeout: 30000 }, async () => {
+    server.use(
+      http.get(`${API}/auth/session`, () => adminSession()),
+      http.get(`${API}/admin/overview`, () =>
+        ok({
+          catalog: CATALOG,
+          riot: RIOT,
+          cardmarket: CARDMARKET,
+          card_checks: { total: 87, by_rule: { empty_type: 30, domain_out_of_block: 11 } },
+        }),
+      ),
+    );
+    await renderApp({ path: '/admin', width: 1280 });
+    expect(await tileValue('Card check findings')).toBe('87');
+    expect(screen.getByRole('link', { name: '87' })).toHaveAttribute(
+      'href',
+      '/riftbound/app/admin/riot',
+    );
+  });
+
+  it('an API without card_checks shows no tile', { timeout: 30000 }, async () => {
+    adminApi();
+    await renderApp({ path: '/admin', width: 1280 });
+    await screen.findByRole('heading', { level: 2, name: 'Riot' }, LONG);
+    expect(screen.queryByText('Card check findings')).toBeNull();
+  });
+});

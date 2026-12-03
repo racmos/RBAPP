@@ -64,7 +64,13 @@ class TestOverview:
             'riot': {'pending_changes': 0, 'active_sets': [],
                      'last_sync': None, 'placeholder_sets': []},
             'cardmarket': {'last_load': None, 'loaded_today': False, 'job_status': None,
-                           'unmatched': 0, 'unmapped_expansions': 0}}
+                           'unmatched': 0, 'unmapped_expansions': 0},
+            # F13-i G2: the four cards have no type and no domain
+            # (tests/test_admin_card_checks.py)
+            'card_checks': {'total': 8, 'by_rule': {
+                'empty_type': 4, 'empty_domain': 4, 'unit_without_might': 0,
+                'spell_with_might': 0, 'domain_out_of_block': 0, 'rarity_out_of_order': 0,
+                'champion_outside_legend_domains': 0, 'sibling_mismatch': 0}}}
 
     def test_an_empty_catalog_counts_zeros(self, admin_client):
         body = admin_client.get(URL).get_json()

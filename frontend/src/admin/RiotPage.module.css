@@ -56,6 +56,18 @@
     margin-bottom: 8px;
   }
 
+  .filter {
+    display: grid;
+    gap: 4px;
+    max-width: 320px;
+    margin-bottom: 12px;
+    font-size: 14px;
+  }
+
+  .message {
+    color: var(--muted);
+  }
+
   .formError {
     margin: 0;
     color: var(--red-text);

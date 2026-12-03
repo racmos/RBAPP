@@ -502,6 +502,20 @@ selected the bulk bar sticks to the bottom of the viewport (opaque, above the he
 page" picks 50 / 100 / 200 rows (`per_page` in the URL, 50 is not written; a change goes back
 to page 1).
 
+**Riot card checks (F13-i G2).** `/admin/riot` (`src/admin/RiotPage.tsx`) ends with a "Card
+checks" section (`src/admin/RiotChecks.tsx::CardChecks`) over `GET /admin/riot/checks`: a "Rule"
+select ("All rules (N)" then each rule with its count from `meta.by_rule`; a change goes back to
+page 1), one row per finding (the rule as a warning badge, the card code linking to
+`/admin/cards?q=SET-ID` like the audit log, the card name, the message), `Pagination` when there
+is more than one page of 50, "No findings" / "Every check passed." when empty, and an alert when
+`meta.errors` > 0. Filter and page are local state (not in the URL). The job detail
+(`JobStatus`) adds "N locked fields were kept" (`result.locked`, F13-i G1) and, per set with
+findings, "SET: N card check warnings", the listed warnings ("RAD-12 · Unit without might: …")
+and "and N more" beyond the 20 listed; a result without these keys (older runs) shows neither.
+The rule labels live in `admin.json` → `riot.rules` (an unknown rule shows its name). The
+overview's Riot band adds a "Card check findings" tile (`card_checks.total`, linking to
+`/admin/riot`); an API without `card_checks` shows no tile.
+
 **Cardmarket (CM-a).** `/admin/cardmarket` (`src/admin/cardmarket/`, nav entry `cardmarket`
 between Products and Riot) is the log of the daily Cardmarket price load (`docs/api.md` →
 "Cardmarket load log (CM-a)"). The status header (`GET /admin/cardmarket/status`) shows the last

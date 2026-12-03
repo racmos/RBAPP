@@ -301,6 +301,44 @@ export const getAdminJob = (id: number, signal?: AbortSignal) =>
     signal,
   });
 
+/** One card sanity finding of `GET /admin/riot/checks` (F13-i G2); `card` is `SET-ID`. */
+export type CardCheckItem = {
+  set_id: string;
+  card_id: string;
+  card: string;
+  name: string | null;
+  rule: string;
+  message: string;
+};
+
+export type CardChecksList = {
+  items: CardCheckItem[];
+  meta: {
+    page: number;
+    per_page: number;
+    total: number;
+    pages: number;
+    /** Rules that failed to run (logged on the server); 0 normally. */
+    errors: number;
+    /** Every rule name, in the server's order. */
+    rules: string[];
+    /** Findings per rule over the whole catalog, whatever the `rule` filter. */
+    by_rule: Record<string, number>;
+  };
+};
+
+/** The sanity findings of the stored catalog, computed on read (F13-i G2). */
+export const listCardChecks = (
+  params: { rule?: string; page?: number; per_page?: number },
+  signal?: AbortSignal,
+) => {
+  const query = new URLSearchParams();
+  if (params.rule) query.set('rule', params.rule);
+  query.set('page', String(params.page ?? 1));
+  query.set('per_page', String(params.per_page ?? 50));
+  return request<CardChecksList>(`/admin/riot/checks?${query.toString()}`, { signal });
+};
+
 export const startRiotSync = (sets: string[]) =>
   request<{ job_id: number }>('/admin/riot/sync', {
     method: 'POST',
@@ -934,12 +972,17 @@ export type AdminCardmarketHealth = {
   unmapped_expansions: number;
 };
 
-// `cardmarket` is optional: an API older than CM-e does not send it (additive key).
+/** The card sanity findings of the overview (F13-i G2): total and per rule. */
+export type AdminCardChecks = { total: number; by_rule: Record<string, number> };
+
+// `cardmarket` and `card_checks` are optional: an older API does not send them (additive keys).
 export const getAdminOverview = (signal?: AbortSignal) =>
-  request<{ catalog: AdminCatalog; riot: AdminRiot; cardmarket?: AdminCardmarketHealth }>(
-    '/admin/overview',
-    { signal },
-  );
+  request<{
+    catalog: AdminCatalog;
+    riot: AdminRiot;
+    cardmarket?: AdminCardmarketHealth;
+    card_checks?: AdminCardChecks;
+  }>('/admin/overview', { signal });
 
 /** One `rbadminaudit` row (CM-e); `actor` null is the system (a job or the CLI). */
 export type AdminAuditItem = {

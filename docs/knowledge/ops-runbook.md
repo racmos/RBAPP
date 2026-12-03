@@ -1004,6 +1004,39 @@ ORDER BY rbchg_field, rbchg_id;
 The gallery is read from `https://playriftbound.com/en-us/card-gallery/` since F13-i G1 (the old
 `riftbound.leagueoflegends.com` address answers 301 there).
 
+#### Card checks (F13-i G2)
+
+Read-only checks of the stored catalog (`app/services/card_sanity.py`). Each Riot sync lists the
+findings of its sets in the job result (`sets[].warnings`, Admin > Riot > a run); the whole list
+is Admin > Riot > "Card checks" (`GET /admin/riot/checks`) and the count the overview tile "Card
+check findings". They never change a card and never fail a sync (`warnings_error` > 0 or the
+alert "N checks could not run" means a rule raised: see the app log for `Card check ... failed`).
+A finding is a card to look at, not always a wrong card: compare with the printed card image,
+then fix it in Admin > Cards (the card link of the list opens it; the edit also locks the value,
+G1). Promo copies (`*X`, `PLAT`) follow their base card: fix those too. What each rule means:
+
+| Rule | Means | Usual fix |
+|------|-------|-----------|
+| `empty_type` | No type (also tokens and copies) | Set the type of the printed card |
+| `empty_domain` | No domain (Battlefields apart) | Set the domain (`Colorless` for tokens without one) |
+| `unit_without_might` | A Unit with no might | Usually a Gear or Spell typed Unit: fix the type, or add the might |
+| `spell_with_might` | A Spell with a might | Usually a Unit typed Spell: fix the type |
+| `domain_out_of_block` | Its two neighbours by number share another domain | Usually the domain is wrong |
+| `rarity_out_of_order` | Rarity not between its neighbours' in its domain block | Check the rarity gem of the printed card |
+| `champion_outside_legend_domains` | A Champion Unit outside the domains of its legend in the set | Check the domain |
+| `sibling_mismatch` | Other printings of the name have another domain | Fix the odd printing |
+
+Known limits (audit of 2026-12-02): the block rules miss a card at the edge of a block or next
+to another error, and skip a set without rarity order (OGS). To list the findings of the real
+catalog from the server shell (read only):
+
+```bash
+PYTHONPATH=. venv/bin/python -c "from app import create_app; from app.services import riot_sync; app = create_app()
+with app.app_context():
+    findings, failed, _ = riot_sync.catalog_findings()
+    [print(f.set_id + '-' + f.card_id, f.rule, f.message) for f in findings]; print(len(findings), 'findings,', failed, 'rules failed')"
+```
+
 ### Collection value snapshots (F4-c)
 
 The `value_snapshot` job (timeout 900 s, no params) stores, for every user with at least one collection

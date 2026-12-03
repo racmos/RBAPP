@@ -6,6 +6,10 @@ around a release (pre-release and the 14 days after) while differences found
 in the `monthly` (or `none`) window wait in `rbcardchanges` for the admin
 (F13-g). One DB transaction per set: a set that fails rolls back only itself.
 
+After each set, the sanity checks of `card_sanity` (F13-i G2) run over the set's
+stored cards and add `warnings` to its summary: they only report, never change a
+card and never fail a sync (`_attach_warnings`).
+
 A rejected value is a lock (F13-i G1, owner decision 2026-12-02): a field whose
 gallery value an admin rejected (in the review, or by editing the card, which
 rejects the replaced value) is neither applied nor proposed in any window; see
@@ -21,6 +25,8 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import func, or_, select
+
 from app import db
 from app.jobs.registry import JobFailed
 from app.models.audit import RbAdminAudit  # noqa: F401  (re-exported for tests)
@@ -28,6 +34,7 @@ from app.models.card import RbCard
 from app.models.card_change import RbCardChange, SYNCED_FIELDS
 from app.models.set import RbSet
 from app.services import audit as audit_service
+from app.services import card_sanity
 from app.services.card_images import card_image_path
 from app.services.riot_scraper import (
     _download_image,
@@ -249,6 +256,8 @@ def sync(set_codes: list[str] | None = None, trigger: str = 'manual',
             result['placeholder_sets'].append(set_id)
         result['sets'].append(summary)
     result['locked'] = sum(summary['locked'] for summary in result['sets'])
+    result['warnings_total'] = sum(summary['warnings_total'] for summary in result['sets'])
+    result['warnings_error'] = sum(summary['warnings_error'] for summary in result['sets'])
     db.session.commit()
     return result
 
@@ -256,7 +265,8 @@ def sync(set_codes: list[str] | None = None, trigger: str = 'manual',
 def _empty_summary(set_id: str, window: str) -> dict:
     return {'set_id': set_id, 'window': window, 'inserted': 0, 'applied': 0,
             'proposed': 0, 'unchanged': 0, 'locked': 0, 'missing_from_gallery': 0,
-            'images': {'downloaded': 0, 'existing': 0, 'failed': 0}, 'error': None}
+            'images': {'downloaded': 0, 'existing': 0, 'failed': 0}, 'error': None,
+            'warnings': [], 'warnings_total': 0, 'warnings_error': 0}
 
 
 def _sync_set(set_id: str, cards: list[dict], today: date, session,
@@ -272,7 +282,60 @@ def _sync_set(set_id: str, cards: list[dict], today: date, session,
         summary['error'] = _error_message(error)
         db.session.rollback()
         return summary, False
+    _attach_warnings(set_id, summary)
     return summary, created
+
+
+# At most this many findings of a set are listed in its summary (all are counted).
+WARNINGS_MAX = 20
+
+# The `rbcards` columns the sanity checks read (`card_sanity`).
+CHECK_COLUMNS = (RbCard.rbcar_rbset_id, RbCard.rbcar_id, RbCard.rbcar_name,
+                 RbCard.rbcar_type, RbCard.rbcar_domain, RbCard.rbcar_energy,
+                 RbCard.rbcar_power, RbCard.rbcar_might, RbCard.rbcar_rarity,
+                 RbCard.rbcar_tags)
+
+
+def _cards_to_check(set_id: str) -> list:
+    """The stored cards of `set_id` and every printing of their names in other sets (the
+    sibling rule compares them), in one SELECT of `CHECK_COLUMNS`."""
+    names = select(func.lower(RbCard.rbcar_name)).where(RbCard.rbcar_rbset_id == set_id)
+    return (db.session.query(*CHECK_COLUMNS)
+            .filter(or_(RbCard.rbcar_rbset_id == set_id,
+                        func.lower(RbCard.rbcar_name).in_(names)))
+            .all())
+
+
+def catalog_findings() -> tuple[list, int, dict]:
+    """The sanity findings of the whole stored catalog (F13-i G2, admin screens), read
+    with one SELECT of `CHECK_COLUMNS`: `(findings, rules that failed, {(set, id): name})`."""
+    rows = db.session.query(*CHECK_COLUMNS).all()
+    findings, failed = card_sanity.run_checks(card_sanity.views_from_rows(rows))
+    names = {(row.rbcar_rbset_id, row.rbcar_id): row.rbcar_name for row in rows}
+    return findings, failed, names
+
+
+def _attach_warnings(set_id: str, summary: dict) -> None:
+    """The sanity findings of `set_id` (F13-i G2, after its inserts and applies) as
+    `warnings` (at most `WARNINGS_MAX` `{card, rule, message}`) and `warnings_total`.
+
+    Read only, and never raises: a rule that fails, or a failure reading the cards
+    (inside its own savepoint), is logged and counted in `warnings_error`.
+    """
+    try:
+        with db.session.begin_nested():
+            rows = _cards_to_check(set_id)
+        findings, failed = card_sanity.run_checks(card_sanity.views_from_rows(rows))
+    except Exception:  # noqa: BLE001  (a check must never fail the sync)
+        logger.exception('Card checks failed for set %s', set_id)
+        summary['warnings_error'] += 1
+        return
+    mine = [finding for finding in findings if finding.set_id == set_id]
+    summary['warnings'] = [{'card': card_sanity.card_label(f.set_id, f.card_id),
+                            'rule': f.rule, 'message': f.message}
+                           for f in mine[:WARNINGS_MAX]]
+    summary['warnings_total'] = len(mine)
+    summary['warnings_error'] += failed
 
 
 def _process_set(set_id, cards, today, session, summary, job_id, moment) -> bool:

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { axe } from 'vitest-axe';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API, adminSession, failure, ok } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
@@ -48,6 +48,16 @@ function riotApi() {
     http.get(`${API}/admin/jobs`, () => ok({ items: [] })),
   );
 }
+
+// The card checks section (F13-i G2, RiotChecks.test.tsx) loads with the page.
+const NO_CHECKS = {
+  items: [],
+  meta: { page: 1, per_page: 50, total: 0, pages: 1, errors: 0, rules: [], by_rule: {} },
+};
+
+beforeEach(() => {
+  server.use(http.get(`${API}/admin/riot/checks`, () => ok(NO_CHECKS)));
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -184,6 +194,104 @@ describe('RiotPage (F13-f S9)', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('12 gallery cards were skipped: nomatch, x…')).toBeVisible();
     expect(within(dialog).getByText(/RAD: 17 new/)).toBeVisible();
+  });
+
+  it('the job detail shows the locked fields and the card check warnings', async () => {
+    const recent = {
+      id: 8,
+      kind: 'riot_sync',
+      status: 'success',
+      requested_by: 'root',
+      requested_at: null,
+      started_at: null,
+      finished_at: '2030-01-01T12:00:00',
+      message: null,
+    };
+    const sets = [
+      {
+        set_id: 'RAD',
+        inserted: 0,
+        applied: 0,
+        proposed: 0,
+        unchanged: 2,
+        locked: 3,
+        warnings: [
+          { card: 'RAD-12', rule: 'unit_without_might', message: 'A Unit without might.' },
+          { card: 'RAD-16', rule: 'spell_with_might', message: 'A Spell with might 3.' },
+        ],
+        warnings_total: 25,
+        warnings_error: 0,
+      },
+      {
+        set_id: 'OGN',
+        inserted: 0,
+        applied: 0,
+        proposed: 0,
+        unchanged: 1,
+        locked: 0,
+        warnings: [],
+        warnings_total: 0,
+        warnings_error: 0,
+      },
+    ];
+    server.use(
+      http.get(`${API}/auth/session`, () => adminSession()),
+      http.get(`${API}/admin/overview`, () => ok(OVERVIEW)),
+      http.get(`${API}/admin/sets`, () => ok(SETS)),
+      http.get(`${API}/admin/jobs`, () => ok({ items: [recent] })),
+      http.get(`${API}/admin/jobs/8`, () =>
+        ok({
+          ...recent,
+          params: { trigger: 'manual' },
+          result: { trigger: 'manual', sets, locked: 3, warnings_total: 25, warnings_error: 0 },
+        }),
+      ),
+    );
+    await renderApp({ path: '/admin/riot', width: 1280 });
+    await userEvent.click((await screen.findAllByRole('button', { name: /Manual/ }))[0]);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('3 locked fields were kept')).toBeVisible();
+    expect(within(dialog).getByText('RAD: 25 card check warnings')).toBeVisible();
+    expect(
+      within(dialog).getByText('RAD-12 · Unit without might: A Unit without might.'),
+    ).toBeVisible();
+    expect(within(dialog).getByText('and 23 more')).toBeVisible();
+    expect(within(dialog).queryByText(/OGN: .* warning/)).toBeNull();
+  });
+
+  it('the job detail of an older run has no locked or warnings lines', async () => {
+    const recent = {
+      id: 10,
+      kind: 'riot_sync',
+      status: 'success',
+      requested_by: 'root',
+      requested_at: null,
+      started_at: null,
+      finished_at: '2030-01-01T12:00:00',
+      message: null,
+    };
+    server.use(
+      http.get(`${API}/auth/session`, () => adminSession()),
+      http.get(`${API}/admin/overview`, () => ok(OVERVIEW)),
+      http.get(`${API}/admin/sets`, () => ok(SETS)),
+      http.get(`${API}/admin/jobs`, () => ok({ items: [recent] })),
+      http.get(`${API}/admin/jobs/10`, () =>
+        ok({
+          ...recent,
+          params: { trigger: 'manual' },
+          result: {
+            trigger: 'manual',
+            sets: [{ set_id: 'RAD', inserted: 1, applied: 0, proposed: 0, unchanged: 0 }],
+          },
+        }),
+      ),
+    );
+    await renderApp({ path: '/admin/riot', width: 1280 });
+    await userEvent.click((await screen.findAllByRole('button', { name: /Manual/ }))[0]);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/RAD: 1 new/)).toBeVisible();
+    expect(within(dialog).queryByText(/locked/)).toBeNull();
+    expect(within(dialog).queryByText(/warning/)).toBeNull();
   });
 
   it('the job detail of a run that skipped one card without an id', async () => {
