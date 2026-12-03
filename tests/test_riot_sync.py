@@ -183,10 +183,13 @@ class TestInserts:
         assert result['gallery'] == {'cards': 3, 'unparsed': 0, 'unparsed_ids': [],
                                      'set_codes': ['OGN', 'OGS']}
         assert result['placeholder_sets'] == []
-        assert set(result) == {'trigger', 'today', 'gallery', 'placeholder_sets', 'sets'}
+        assert set(result) == {'trigger', 'today', 'gallery', 'placeholder_sets', 'sets',
+                               'locked'}
+        assert result['locked'] == 0
         ogn = next(s for s in result['sets'] if s['set_id'] == 'OGN')
         assert set(ogn) == {'set_id', 'window', 'inserted', 'applied', 'proposed',
-                            'unchanged', 'missing_from_gallery', 'images', 'error'}
+                            'unchanged', 'locked', 'missing_from_gallery', 'images', 'error'}
+        assert ogn['locked'] == 0
 
     def test_missing_sets_become_placeholders(self, app, network, gallery):
         make_set('OGN', ACTIVE_RELEASE)

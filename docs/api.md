@@ -1652,6 +1652,15 @@ under `CARD_IMAGES_DIR`).
   (sending `set_id`/`card_id` → 400 `invalid_value`; `rbcar_banned` or `banned` → 400: bans
   live only in `rbcardbans`, managed with `flask bans`; the column was dropped in F11-f) →
   200. Unknown card → 404. Audit `card.update` with `{field: [old, new]}`.
+  Override lock (F13-i G1, owner decision 2026-12-02): every field it changes is a Riot-synced
+  field (`SYNCED_FIELDS`), so for each one the same transaction also writes a `rbcardchanges`
+  row with status `rejected`, `old_value` = the admin's value, `new_value` = the replaced stored
+  value (the Riot value being rejected), `decided_by` = the admin, `decided_at` = `detected_at`
+  = now, and one audit row `card.override` `{set, card, field (column name, e.g.
+  rbcar_type), old (replaced value), new (admin value)}` (target `card`, `SET-ID`). A value
+  equal to the stored one writes nothing; a `pending` change of that field is left as it is
+  (approving it later is stale). The rejected row shows in `GET /admin/riot/changes?status=rejected`
+  and makes the Riot sync leave that value alone (see "Sync, jobs and change review").
 - `POST /admin/cards/<set>/<id>/image` (multipart, field `file`; F13-h S4, S5, S7, S8;
   logic `app/services/image_upload.py`): the upload is decoded, never stored as sent. At most
   10 MB (10 485 760 bytes; else 400 `out_of_range` with `params.max`); PNG, JPEG or WebP by
@@ -1783,6 +1792,20 @@ files of both roots that no row names; see `docs/knowledge/ops-runbook.md` → "
   (no recognisable set, nothing left of the card id, or a second item for a card already
   read) and `unparsed_ids` names at most 10 of them (items without an id are only counted);
   Admin → Riot shows them in the job detail.
+  Locks (F13-i G1, `riot_sync._locked_fields`): for a stored card, a differing field is
+  **locked** when a `rejected` row of that card and field, newer than its latest `approved` row,
+  has the gallery value as `new_value` (compared like the proposals: text, numbers as numbers so
+  `'3'` is `3`, NULL and empty text equal). A locked field is never applied (also in the
+  `pre_release` / `post_release` windows) nor proposed; the other fields of the card follow the
+  normal path. Only `rejected` rows lock (`pending`, `obsolete` and `approved` never do); a newer
+  `approved` row ends the older locks; a third Riot value (no rejected row has it) is applied or
+  proposed as usual. Rows come from the review (`.../reject`) or from an admin edit of the
+  card (`PATCH /admin/cards/<set>/<id>`). Each set of the job `result` counts `locked` (locked
+  fields; a card whose only differences are locked also counts as `unchanged`) and the result
+  has the total `locked` (additive keys). Riot X → Y → X: when X was rejected and Y later
+  approved, X is not locked, so an active window applies it again; the monthly window keeps its
+  older rule (`_propose`: the latest rejected value of a field is never proposed again) and skips
+  it.
 - `GET /admin/jobs` with `kind`, `status`, `limit` (1-100, default 20), newest first →
   `items[]` of `{id, kind, status, requested_by (username|null), requested_at,
   started_at, finished_at, message}`. `GET /admin/jobs/<id>` adds `params` and `result`;
@@ -2306,7 +2329,7 @@ ISO strings.
   statements (two GROUP BYs).
 
 Actions recorded today: `set.create|update|delete`, `card.create|update|image|delete`,
-`product.update|image`, `riot.sync_requested|insert|apply|recheck|change_approve|change_reject`,
+`card.override` (F13-i G1), `product.update|image`, `riot.sync_requested|insert|apply|recheck|change_approve|change_reject`,
 `cardmarket.load|link|relink|unlink|ignore|unignore|auto_match`,
 `cardmarket.expansion.map|unmap`, `cardmarket.promo_cards.create` (CM-h),
 `cardmarket.missing_printings.create` (CM-m). Target types: `set`, `card` (`SET-ID`), `product`,

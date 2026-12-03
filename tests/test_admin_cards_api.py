@@ -175,8 +175,8 @@ class TestPatch:
     def test_patch(self, admin_client, catalog):
         body = payload(admin_client.patch(f'{URL}/OGN/1', json={'name': 'Renamed'}))
         assert body['data']['name'] == 'Renamed'
-        row = RbAdminAudit.query.one()
-        assert row.rbaud_action == 'card.update'
+        # F13-i G1: a synced field also writes a `card.override` row (tests/test_card_guard_lock.py).
+        row = RbAdminAudit.query.filter_by(rbaud_action='card.update').one()
         assert row.rbaud_details == {'name': ['Alpha Unit', 'Renamed']}
 
     def test_keys_are_refused(self, admin_client, catalog):

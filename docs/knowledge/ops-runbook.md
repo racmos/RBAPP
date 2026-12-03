@@ -980,6 +980,30 @@ proposal of the same value (only `rejected` does). Undo for one batch: restore t
 rbchg_status = 'obsolete' AND rbchg_decided_at = '<the run's time>'`. The `0023` downgrade refuses
 while obsolete rows exist (set their status first).
 
+#### Riot gallery values can be wrong (F13-i G1)
+
+Riot's gallery metadata is sometimes wrong (the 2026-12-02 audit found wrong types, domains and
+rarities in RAD and VEN; the printed card image decides). Fix the card in Admin > Cards
+(`/riftbound/app/admin/cards`): the edit keeps the replaced Riot value as a `rejected` change
+(listed in Admin > Riot > Changes with `status=rejected`) plus a `card.override` audit row, and the
+sync leaves that field alone in every window: it is neither applied (also in `pre_release` /
+`post_release`) nor proposed, and counted as `locked` in the job result. Rejecting a proposal in
+the review locks its value the same way. The lock ends when Riot publishes a third value (it is
+applied or proposed as usual) or when a later change of that field is approved. To accept Riot's
+value again, edit the card back to it (the sync then finds no difference; that edit rejects your
+previous value in turn). Never delete `rbcardchanges` rows without a dump. Check which fields of a
+card are locked:
+
+```sql
+SELECT rbchg_id, rbchg_field, rbchg_status, rbchg_old_value, rbchg_new_value, rbchg_decided_at
+FROM riftbound.rbcardchanges
+WHERE rbchg_rbset_id = '<SET>' AND rbchg_rbcar_id = '<id>' AND rbchg_status IN ('approved', 'rejected')
+ORDER BY rbchg_field, rbchg_id;
+```
+
+The gallery is read from `https://playriftbound.com/en-us/card-gallery/` since F13-i G1 (the old
+`riftbound.leagueoflegends.com` address answers 301 there).
+
 ### Collection value snapshots (F4-c)
 
 The `value_snapshot` job (timeout 900 s, no params) stores, for every user with at least one collection

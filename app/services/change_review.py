@@ -11,7 +11,7 @@ from sqlalchemy import func, or_, select
 
 from app import db
 from app.models.card import RbCard
-from app.models.card_change import RbCardChange as Change, STATUSES
+from app.models.card_change import RbCardChange as Change, STATUSES, SYNCED_FIELDS
 from app.models.user import User
 from app.services import audit as audit_service
 from app.services.card_images import card_image_path
@@ -21,7 +21,8 @@ from app.utils import clock
 NUMERIC_FIELDS = ('rbcar_energy', 'rbcar_power', 'rbcar_might')
 
 __all__ = ['NUMERIC_FIELDS', 'Change', 'change_item', 'matches',
-           'apply_change', 'reject_change', 'pending_counts', 'list_changes']
+           'apply_change', 'reject_change', 'record_overrides', 'pending_counts',
+           'list_changes']
 
 
 def _column(field: str) -> str:
@@ -164,6 +165,43 @@ def reject_change(change: Change, actor) -> None:
                          f'{change.rbchg_rbset_id}-{change.rbchg_rbcar_id}',
                          {'card': f'{change.rbchg_rbset_id}-{change.rbchg_rbcar_id}',
                           'field': change.rbchg_field}, actor=actor)
+
+
+def _text(value):
+    if value is None:
+        return None
+    return value if isinstance(value, str) else str(value)
+
+
+def record_overrides(card: RbCard, changes: dict, actor=None) -> int:
+    """Reject the values an admin edit replaced (F13-i G1); returns the rows written.
+
+    `changes` is `{column: [replaced, new]}` of the fields that changed. For every
+    `SYNCED_FIELDS` column one `rejected` row (shape of `reject_change`: decided now
+    by the admin) with `old_value` = the admin's value and `new_value` = the replaced
+    one, so the Riot sync treats that value as locked, plus one `card.override`
+    audit row. Other columns are ignored; pending rows are left as they are. The
+    caller commits. `actor` None is the signed-in user.
+    """
+    from flask_login import current_user
+    who = actor if actor is not None else current_user
+    moment = clock.utcnow()
+    count = 0
+    for column, (replaced, value) in changes.items():
+        if column not in SYNCED_FIELDS:
+            continue
+        db.session.add(Change(
+            rbchg_rbset_id=card.rbcar_rbset_id, rbchg_rbcar_id=card.rbcar_id,
+            rbchg_field=column, rbchg_old_value=_text(value),
+            rbchg_new_value=_text(replaced), rbchg_status='rejected',
+            rbchg_detected_at=moment, rbchg_decided_at=moment, rbchg_decided_by=who.id))
+        audit_service.record('card.override', 'card',
+                             f'{card.rbcar_rbset_id}-{card.rbcar_id}',
+                             {'set': card.rbcar_rbset_id, 'card': card.rbcar_id,
+                              'field': column, 'old': replaced, 'new': value},
+                             actor=actor)
+        count += 1
+    return count
 
 
 def _download_for(card: RbCard) -> bool:

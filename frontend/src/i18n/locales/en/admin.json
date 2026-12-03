@@ -992,6 +992,7 @@
       "cardUpdate": "Edit a card",
       "cardImage": "Upload a card image",
       "cardDelete": "Delete a card",
+      "cardOverride": "Fix a Riot value of a card",
       "productUpdate": "Edit a product",
       "productImage": "Upload a product image",
       "riotSyncRequested": "Request a Riot sync",
