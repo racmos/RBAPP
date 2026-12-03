@@ -31,7 +31,11 @@ type Filter = 'all' | ImportRowStatus;
 
 /** The limit of `POST /collection/import/preview` (F3-e), checked here first. */
 const MAX_BYTES = 2 * 1024 * 1024;
-const TONES = { ok: 'success', warning: 'warning', error: 'danger' } as const;
+const TONES = { ok: 'success', warning: 'warning', error: 'danger', skipped: 'neutral' } as const;
+const RESULT_MIME = 'text/csv;charset=utf-8';
+
+/** `S` when the row loads now or was loaded by an earlier import, as the result file says. */
+const charged = (row: ImportRow) => (row.status === 'ok' || row.status === 'skipped' ? 'S' : 'N');
 
 function readText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -70,6 +74,11 @@ function useRowText() {
     ),
     foil: (row: ImportRow) => (row.foil === null ? '—' : row.foil ? t('foil') : '—'),
     qty: (row: ImportRow) => (row.qty === null ? '—' : String(row.qty)),
+    suggestion: (row: ImportRow) => {
+      const parts = [row.similar_id ? `#${row.similar_id}` : '', row.similar_name ?? ''];
+      const text = parts.filter(Boolean).join(' · ');
+      return text ? t('import.suggested', { text }) : '';
+    },
     condition: (row: ImportRow) => (row.condition ? label('condition', row.condition) : '—'),
     language: (row: ImportRow) => (row.language ? label('language', row.language) : '—'),
   };
@@ -93,6 +102,9 @@ function ReviewTable({ rows }: { rows: ImportRow[] }) {
             <th scope="col">{t('table.columns.purchase')}</th>
             <th scope="col">{t('table.columns.sellPrice')}</th>
             <th scope="col">{t('import.columns.reasons')}</th>
+            <th scope="col">{t('import.columns.charged')}</th>
+            <th scope="col">{t('import.columns.similarId')}</th>
+            <th scope="col">{t('import.columns.similarName')}</th>
           </tr>
         </thead>
         <tbody>
@@ -108,6 +120,9 @@ function ReviewTable({ rows }: { rows: ImportRow[] }) {
               <td className={styles.num}>{text.money(row.purchase_price)}</td>
               <td className={styles.num}>{text.money(row.sell_price)}</td>
               <td className={styles.reasons}>{text.reasons(row)}</td>
+              <td>{charged(row)}</td>
+              <td>{row.similar_id || '—'}</td>
+              <td>{row.similar_name || '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -135,6 +150,7 @@ function ReviewList({ rows }: { rows: ImportRow[] }) {
             : `${t('table.columns.sellPrice')}: ${text.money(row.sell_price)}`,
         ].filter(Boolean);
         const reasons = text.reasons(row);
+        const suggestion = text.suggestion(row);
         return (
           <li key={row.line} className={styles.item} data-status={row.status}>
             <div className={styles.itemHead}>
@@ -144,6 +160,7 @@ function ReviewList({ rows }: { rows: ImportRow[] }) {
             {text.card(row)}
             {details.length > 0 && <p className={styles.details}>{details.join(' · ')}</p>}
             {reasons && <p className={styles.reasons}>{reasons}</p>}
+            {suggestion && <p className={styles.details}>{suggestion}</p>}
           </li>
         );
       })}
@@ -245,6 +262,8 @@ export function ImportWizard() {
   };
 
   const summary = preview?.summary;
+  const skippedRows = summary?.skipped ?? 0;
+  const willLoad = summary?.will_load ?? summary?.ok ?? 0;
   const rows = preview
     ? preview.rows.filter((row) => filter === 'all' || row.status === filter)
     : [];
@@ -318,8 +337,15 @@ export function ImportWizard() {
     body = (
       <div className={styles.review}>
         <div className={styles.side}>
-          <p className={styles.summary}>{t('import.summary', summary)}</p>
-          {summary.error > 0 && <p className={styles.muted}>{t('import.skipNote')}</p>}
+          <p className={styles.summary}>
+            {skippedRows > 0
+              ? t('import.summaryWithSkipped', { ...summary, skipped: skippedRows })
+              : t('import.summary', summary)}
+          </p>
+          {willLoad < summary.total && <p className={styles.muted}>{t('import.skipNote')}</p>}
+          {willLoad === 0 && summary.total > 0 && (
+            <p className={styles.warning}>{t('import.noneWillLoad')}</p>
+          )}
           <SegmentedControl
             label={t('import.columns.status')}
             options={[
@@ -327,6 +353,9 @@ export function ImportWizard() {
               { value: 'ok', label: t('import.status.ok') },
               { value: 'warning', label: t('import.status.warning') },
               { value: 'error', label: t('import.status.error') },
+              ...(skippedRows > 0
+                ? [{ value: 'skipped' as const, label: t('import.status.skipped') }]
+                : []),
             ]}
             value={filter}
             onChange={setFilter}
@@ -339,10 +368,7 @@ export function ImportWizard() {
           <Button variant="ghost" onClick={() => setStep('file')}>
             {t('import.back')}
           </Button>
-          <Button
-            disabled={offline || summary.ok + summary.warning === 0}
-            onClick={() => setStep('mode')}
-          >
+          <Button disabled={offline || summary.total === 0} onClick={() => setStep('mode')}>
             {t('import.next')}
           </Button>
         </div>
@@ -413,9 +439,41 @@ export function ImportWizard() {
   } else if (step === 'result' && result) {
     body = (
       <div className={styles.form}>
-        <p className={styles.summary} role="status">
-          {t('import.result', result)}
-        </p>
+        <div className={styles.resultText} role="status">
+          {result.charged !== undefined && (
+            <p className={styles.summary}>
+              {t('import.resultLoaded', {
+                count: result.charged,
+                notLoaded: result.not_charged ?? 0,
+              })}
+            </p>
+          )}
+          {(result.already_charged ?? 0) > 0 && (
+            <p className={styles.muted}>
+              {t('import.resultAlready', { count: result.already_charged ?? 0 })}
+            </p>
+          )}
+          <p className={result.charged === undefined ? styles.summary : styles.muted}>
+            {t('import.result', result)}
+          </p>
+        </div>
+        {result.result_file && (
+          <div className={styles.example}>
+            <Button
+              variant="ghost"
+              aria-describedby={`${ids}-result`}
+              onClick={() => {
+                const file = result.result_file;
+                if (file) saveBlob(new Blob([file.text], { type: RESULT_MIME }), file.name);
+              }}
+            >
+              {t('import.downloadResult')}
+            </Button>
+            <p id={`${ids}-result`} className={styles.muted}>
+              {t('import.downloadResultHint')}
+            </p>
+          </div>
+        )}
         <div className={styles.actions}>
           <Button variant="ghost" disabled={offline} onClick={again}>
             {t('import.again')}

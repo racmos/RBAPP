@@ -28,6 +28,11 @@ def commit(api, preview_id, mode='add'):
     return api.post(COMMIT, json={'preview_id': preview_id, 'mode': mode})
 
 
+def counts(data):
+    """The F3-e counters of a commit answer (it also carries rows and the result file)."""
+    return {k: data[k] for k in ('created', 'merged', 'replaced', 'skipped')}
+
+
 def mine(user='testuser'):
     db.session.expire_all()
     return [(r.rbcol_rbset_id, r.rbcol_rbcar_id, r.rbcol_foil, r.rbcol_quantity,
@@ -41,8 +46,8 @@ class TestAdd:
         pid = preview(api, [row(qty='2', condition='NM'), row(card_id='2', name='Beta Calm')])
         response = commit(api, pid)
         assert response.status_code == 200
-        assert response.get_json()['data'] == {'created': 2, 'merged': 0, 'replaced': 0,
-                                               'skipped': 0}
+        assert counts(response.get_json()['data']) == {'created': 2, 'merged': 0,
+                                                       'replaced': 0, 'skipped': 0}
         assert mine() == [('OGN', '1', 'N', 2, 'NM', None, 'N', 0),
                           ('OGN', '2', 'N', 1, None, None, 'N', 0)]
 
@@ -55,26 +60,28 @@ class TestAdd:
         assert (data['created'], data['merged']) == (0, 1)
         assert mine()[0][3] == 5
 
-    def test_duplicate_rows_of_the_file_merge_on_commit(self, api):
+    def test_duplicate_rows_of_the_file_are_not_loaded(self, api):
+        """Owner request 2026-12-03: a `duplicate_row` warning is not loaded."""
         pid = preview(api, [row(qty='2'), row(qty='3')])
         data = commit(api, pid).get_json()['data']
-        assert (data['created'], data['merged']) == (1, 1)
-        assert mine() == [('OGN', '1', 'N', 5, None, None, 'N', 0)]
+        assert (data['created'], data['merged'], data['skipped']) == (1, 0, 1)
+        assert mine() == [('OGN', '1', 'N', 2, None, None, 'N', 0)]
 
     def test_selling_rows_keep_their_quantities_and_price_as_in_the_file(self, api):
         pid = preview(api, [row(qty='5', selling='Y', sell_qty='2'),
-                            row(card_id='2', qty='3', selling='Y', sell_price='4,5')])
+                            row(card_id='2', name='Beta Calm', qty='3', selling='Y',
+                                sell_price='4,5')])
         commit(api, pid)
         db.session.expire_all()
         first, second = RbCollection.query.order_by(RbCollection.rbcol_id).all()
         assert (first.rbcol_selling, first.rbcol_sell_qty, first.rbcol_sell_price) == ('Y', 2, None)
         assert (second.rbcol_sell_qty, float(second.rbcol_sell_price)) == (3, 4.5)
 
-    def test_error_rows_are_skipped_and_counted(self, api):
+    def test_error_and_warning_rows_are_skipped_and_counted(self, api):
         pid = preview(api, [row(), row(set_id='ZZZ'), row(qty='0'), row(name='Other')])
         data = commit(api, pid).get_json()['data']
-        assert data == {'created': 1, 'merged': 1, 'replaced': 0, 'skipped': 2}
-        assert mine() == [('OGN', '1', 'N', 2, None, None, 'N', 0)]
+        assert counts(data) == {'created': 1, 'merged': 0, 'replaced': 0, 'skipped': 3}
+        assert mine() == [('OGN', '1', 'N', 1, None, None, 'N', 0)]
 
     def test_the_preview_is_deleted_and_cannot_be_used_twice(self, api):
         pid = preview(api, [row()])
@@ -101,7 +108,7 @@ class TestReplace:
             db.session.commit()
         pid = preview(api, [row(qty='7', condition='GD')])
         data = commit(api, pid, 'replace').get_json()['data']
-        assert data == {'created': 1, 'merged': 0, 'replaced': 1, 'skipped': 0}
+        assert counts(data) == {'created': 1, 'merged': 0, 'replaced': 1, 'skipped': 0}
         assert mine() == [('OGN', '1', 'S', 1, 'NM', 'English', 'N', 0),
                           ('OGN', '2', 'N', 4, 'NM', 'English', 'N', 0),
                           ('OGN', '1', 'N', 7, 'GD', None, 'N', 0)]

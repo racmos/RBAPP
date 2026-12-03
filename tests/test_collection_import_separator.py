@@ -75,7 +75,8 @@ class TestSemicolonFile:
         data = preview(api, text)
         assert data['format'] == 'rbapp'
         assert statuses(data) == ALL_OK
-        assert data['summary'] == {'total': 6, 'ok': 6, 'warning': 0, 'error': 0, 'printings': 6}
+        assert data['summary'] == {'total': 6, 'ok': 6, 'warning': 0, 'error': 0, 'skipped': 0,
+                                   'will_load': 6, 'printings': 6}
         rows = {r['card_id']: r for r in data['rows']}
         assert rows['66']['purchase_price'] == 12.5
         assert rows['251']['purchase_price'] == 4.0
@@ -107,7 +108,8 @@ class TestSemicolonFile:
         rows[1][2] = 'Ari, Alluring'
         data = preview(api, write(rows, bom=True))
         assert statuses(data) == [(2, '66', 'warning', ['name_mismatch']), *ALL_OK[1:]]
-        assert data['summary'] == {'total': 6, 'ok': 5, 'warning': 1, 'error': 0, 'printings': 6}
+        assert data['summary'] == {'total': 6, 'ok': 5, 'warning': 1, 'error': 0, 'skipped': 0,
+                                   'will_load': 5, 'printings': 5}
         assert data['rows'][0]['purchase_price'] == 12.5
 
     def test_a_point_decimal_is_still_read(self, api):
@@ -123,8 +125,9 @@ class TestSemicolonFile:
         preview_id = preview(api, write(rows, bom=True))['preview_id']
         response = api.post(COMMIT, json={'preview_id': preview_id, 'mode': 'add'})
         assert response.status_code == 200, response.get_data(as_text=True)
-        assert response.get_json()['data'] == {'created': 7, 'merged': 0, 'replaced': 0,
-                                               'skipped': 0}
+        data = response.get_json()['data']
+        assert {k: data[k] for k in ('created', 'merged', 'replaced', 'skipped')} == {
+            'created': 7, 'merged': 0, 'replaced': 0, 'skipped': 0}
         with app.app_context():
             stored = {r.rbcol_rbcar_id: r for r in RbCollection.query.filter_by(
                 rbcol_user='testuser')}
