@@ -189,7 +189,7 @@ riftbound/
 │   │   ├── cardmarket_loader.py
 │   │   ├── cardmarket_matcher.py  # auto_match, card_rank_key, price_order (CM-m S5: priced ascending, then the unpriced products = the highest rarity); _get_partition_candidates (CM-n: an expansion mapped to a set offers only that set's cards, then its `COMPANION_SETS` (OGNX: OGSX), tokens (`_is_token`) excepted; unmapped expansions search every set)
 │   │   ├── riot_scraper.py    # gallery fetch + parse only; writes go through riot_sync.py
-│   │   └── riot_sync.py     # fetch_gallery, window_for, sync (per-set savepoints)
+│   │   └── riot_sync.py     # fetch_gallery, window_for, sync (per-set savepoints); _locked_fields (F13-i G1): a gallery value rejected since the field's latest approval (review reject, or the replaced value of an admin card edit: change_review.record_overrides + audit card.override) is never applied nor proposed, counted `locked`
 │   ├── schemas/             # Pydantic
 │   │   ├── deck_content.py  # DeckContentV2: shape of a v2 deck version (F5-R6), VISIBILITIES (F5-c)
 │   │   ├── game_domain.py   # Game enumerations (modes, domains, types, supertypes, rarities) and DECK_RULES (F5-a), the single source for schemas and CHECKs (F2-b; see docs/api.md)

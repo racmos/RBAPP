@@ -1,6 +1,7 @@
 """
 Riot Card Gallery scraper (fetch + parse only since F13-c).
-Fetches card data from https://riftbound.leagueoflegends.com/en-us/card-gallery/
+Fetches card data from https://playriftbound.com/en-us/card-gallery/ (the old
+https://riftbound.leagueoflegends.com address answers 301 there; F13-i G1)
 and parses it (`fetch_gallery` in `app/services/riot_sync.py` drives it).
 Writes go through the sync engine.
 """
@@ -18,7 +19,7 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = "https://riftbound.leagueoflegends.com"
+BASE_URL = "https://playriftbound.com"
 GALLERY_URL = f"{BASE_URL}/en-us/card-gallery/"
 
 # Reusable session headers

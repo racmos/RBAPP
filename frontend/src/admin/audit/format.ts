@@ -21,6 +21,7 @@ const ACTION_LABELS = {
   'card.update': 'audit.actions.cardUpdate',
   'card.image': 'audit.actions.cardImage',
   'card.delete': 'audit.actions.cardDelete',
+  'card.override': 'audit.actions.cardOverride',
   'product.update': 'audit.actions.productUpdate',
   'product.image': 'audit.actions.productImage',
   'riot.sync_requested': 'audit.actions.riotSyncRequested',

@@ -71,6 +71,7 @@ describe('actionLabelKey (CM-e)', () => {
     expect(actionLabelKey('cardmarket.missing_printings.create')).toBe(
       'audit.actions.cardmarketMissingPrintingsCreate',
     );
+    expect(actionLabelKey('card.override')).toBe('audit.actions.cardOverride');
     expect(actionLabelKey('something.new')).toBeNull();
     expect(actionLabelKey('constructor')).toBeNull();
   });

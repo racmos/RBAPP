@@ -13,7 +13,7 @@ from app.models.card import RbCard
 from app.schemas.admin import AdminCardCreate, AdminCardPatch, AdminCardQuery
 from app.schemas.validation import validate_json, validate_query
 from app.services import audit as audit_service
-from app.services import catalog_admin, image_upload
+from app.services import catalog_admin, change_review, image_upload
 
 CARD_FIELDS = catalog_admin.CARD_FIELDS
 
@@ -61,7 +61,10 @@ def create_card():
 @api_admin.patch('/cards/<set_id>/<card_id>')
 @validate_json(AdminCardPatch)
 def update_card(set_id, card_id):
-    """Edit a card; keys and unknown fields are refused by the schema (S8)."""
+    """Edit a card; keys and unknown fields are refused by the schema (S8).
+
+    A changed synced field also rejects the replaced value, so the Riot sync leaves the
+    admin's value alone (F13-i G1, `change_review.record_overrides`), same transaction."""
     card = RbCard.query.filter_by(rbcar_rbset_id=set_id, rbcar_id=card_id).one_or_none()
     if card is None:
         return _unknown('Card', set_id, card_id)
@@ -74,6 +77,8 @@ def update_card(set_id, card_id):
             setattr(card, _column(field), new)
     if changes:
         audit_service.record('card.update', 'card', f'{set_id}-{card_id}', changes)
+        change_review.record_overrides(
+            card, {_column(field): pair for field, pair in changes.items()})
     db.session.commit()
     return ok(catalog_admin.card_item(card))
 

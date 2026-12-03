@@ -6,6 +6,11 @@ around a release (pre-release and the 14 days after) while differences found
 in the `monthly` (or `none`) window wait in `rbcardchanges` for the admin
 (F13-g). One DB transaction per set: a set that fails rolls back only itself.
 
+A rejected value is a lock (F13-i G1, owner decision 2026-12-02): a field whose
+gallery value an admin rejected (in the review, or by editing the card, which
+rejects the replaced value) is neither applied nor proposed in any window; see
+`_locked_fields`.
+
 Bans are never written here (D-F2-2, D-F13-10): they live in `rbcardbans`
 (`flask bans`); the legacy `rbcar_banned` column was dropped in F11-f.
 """
@@ -236,20 +241,21 @@ def sync(set_codes: list[str] | None = None, trigger: str = 'manual',
                           'unparsed': gallery['unparsed'],
                           'unparsed_ids': gallery.get('unparsed_ids', []),
                           'set_codes': gallery['set_codes']},
-              'placeholder_sets': [], 'sets': []}
+              'placeholder_sets': [], 'sets': [], 'locked': 0}
     for set_id in wanted:
         summary, created = _sync_set(set_id, by_set.get(set_id, []), today, session,
                                      trigger, job_id, moment)
         if created:
             result['placeholder_sets'].append(set_id)
         result['sets'].append(summary)
+    result['locked'] = sum(summary['locked'] for summary in result['sets'])
     db.session.commit()
     return result
 
 
 def _empty_summary(set_id: str, window: str) -> dict:
     return {'set_id': set_id, 'window': window, 'inserted': 0, 'applied': 0,
-            'proposed': 0, 'unchanged': 0, 'missing_from_gallery': 0,
+            'proposed': 0, 'unchanged': 0, 'locked': 0, 'missing_from_gallery': 0,
             'images': {'downloaded': 0, 'existing': 0, 'failed': 0}, 'error': None}
 
 
@@ -312,6 +318,10 @@ def _process_set(set_id, cards, today, session, summary, job_id, moment) -> bool
             inserted_ids.append(card_id)
             continue
         diff = _diff(card, parsed, ncard)
+        locked = _locked_fields(card, diff)
+        if locked:
+            summary['locked'] += len(locked)
+            diff = {field: pair for field, pair in diff.items() if field not in locked}
         if not diff:
             summary['unchanged'] += 1
         elif window in ACTIVE_WINDOWS:
@@ -370,6 +380,42 @@ def _diff(card: RbCard, parsed: dict, ncard: int | None = None) -> dict:
             continue
         out[field] = [old, new]
     return out
+
+
+def _locked_fields(card: RbCard, diff: dict) -> set:
+    """The fields of `diff` whose gallery value is locked (F13-i G1).
+
+    A field is locked when a `rejected` row of this card and field, newer than its
+    latest `approved` row (a newer approval ends the older locks), has the gallery
+    value as `new_value`. Only `rejected` rows lock: `pending` and `obsolete` never
+    do. Compared like `_propose` (text; numbers as numbers, so '3' is 3; NULL and
+    empty text equal). One query, only for a card with differences.
+    """
+    if not diff:
+        return set()
+    rows = (db.session.query(RbCardChange.rbchg_field, RbCardChange.rbchg_status,
+                             RbCardChange.rbchg_new_value)
+            .filter(RbCardChange.rbchg_rbset_id == card.rbcar_rbset_id,
+                    RbCardChange.rbchg_rbcar_id == card.rbcar_id,
+                    RbCardChange.rbchg_field.in_(list(diff)),
+                    RbCardChange.rbchg_status.in_(('approved', 'rejected')))
+            .order_by(RbCardChange.rbchg_id).all())
+    rejected: dict[str, list] = {}
+    for field, status, value in rows:  # oldest first: an approval clears the older ones
+        if status == 'approved':
+            rejected[field] = []
+        else:
+            rejected.setdefault(field, []).append(value)
+    return {field for field, values in rejected.items()
+            if any(_same_value(field, text, diff[field][1]) for text in values)}
+
+
+def _same_value(field: str, text: str | None, value) -> bool:
+    """A change row's text against a gallery value (numbers as ints)."""
+    try:
+        return _same(_from_text(field, text), _from_text(field, _as_text(value)))
+    except ValueError:
+        return False
 
 
 def _apply(card: RbCard, diff: dict):
