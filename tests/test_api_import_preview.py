@@ -56,7 +56,8 @@ class TestFormatDetection:
 
     def test_a_header_only_file_is_a_valid_empty_preview(self, api):
         data = preview(api, make_csv([])).get_json()['data']
-        assert data['summary'] == {'total': 0, 'ok': 0, 'warning': 0, 'error': 0, 'printings': 0}
+        assert data['summary'] == {'total': 0, 'ok': 0, 'warning': 0, 'error': 0, 'skipped': 0,
+                                   'will_load': 0, 'printings': 0}
 
     def test_format_must_be_auto_or_rbapp(self, api):
         assert preview(api, make_csv([row()]), format='xlsx').status_code == 400
@@ -157,7 +158,8 @@ class TestSummaryAndStorage:
         text = make_csv([row(), row(foil='S'), row(card_id='2', name='Beta Calm'),
                          row(name='Other'), row(set_id='ZZZ'), row(qty='0')])
         summary = preview(api, text).get_json()['data']['summary']
-        assert summary == {'total': 6, 'ok': 3, 'warning': 1, 'error': 2, 'printings': 3}
+        assert summary == {'total': 6, 'ok': 3, 'warning': 1, 'error': 2, 'skipped': 0,
+                           'will_load': 3, 'printings': 3}
 
     def test_the_rows_are_stored_for_the_commit(self, api):
         data = preview(api, make_csv([row(qty='2'), row(set_id='ZZZ')])).get_json()['data']

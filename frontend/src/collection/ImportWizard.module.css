@@ -109,6 +109,12 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .resultText {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
   .scroll {
     max-height: 70vh;
     overflow: auto;

@@ -1,10 +1,13 @@
 """Collection import from a CSV file (F3-e): a preview that explains every row, then a commit.
 
 `create_preview` parses the RBAPP format (the file `GET /collection/export` writes), checks every
-row against the catalog and stores what the commit needs in `rbimportpreviews` for 30 minutes.
-`commit_preview` applies it in one transaction: all of it or nothing. The file is untrusted:
-size and row limits are checked before anything is parsed row by row, and every cell is
-validated.
+row against the catalog, proposes a similar card for every row that will not load and stores
+what the commit needs in `rbimportpreviews` for 30 minutes. `commit_preview` loads only the `ok`
+rows, in one transaction (all of them or none), and answers with a result file that repeats
+every row as written plus `charged` S/N, the suggestion and the reasons (owner request
+2026-12-03). A row whose `charged` cell is `S` was loaded by an earlier import and is skipped.
+The file is untrusted: size and row limits are checked before anything is parsed row by row,
+and every cell is validated.
 """
 import csv
 import io
@@ -12,6 +15,7 @@ import re
 import uuid
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from difflib import SequenceMatcher
 
 import sqlalchemy as sa
 
@@ -19,7 +23,8 @@ from app import db
 from app.models import RbCard, RbCollection, RbImportPreview, RbSet
 from app.schemas.game_domain import CONDITIONS
 from app.services import bans as bans_service
-from app.services import catalog, collection_write, pricing
+from app.services import catalog, collection_export, collection_write, pricing
+from app.services.cardmarket_matcher import normalize_name
 from app.utils import clock
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -28,6 +33,14 @@ TTL = timedelta(minutes=30)
 COLUMNS = ('set_id', 'card_id', 'name', 'foil', 'qty', 'condition', 'language', 'purchase_price',
            'selling', 'sell_qty', 'sell_price')
 FORMAT = 'rbapp'
+# The optional column of a result file: `S` = loaded by an earlier import, skipped.
+CHARGED = 'charged'
+RESULT_COLUMNS = (*COLUMNS, CHARGED, 'similar_id', 'similar_name', 'reason')
+# The lowest `SequenceMatcher` ratio of the normalised names that proposes a `similar_id`.
+SIMILAR_MIN = 0.6
+# At most this many distinct (set, written name) pairs are searched per preview (about 2 ms each
+# over a 300-card set); the rows after that get no `similar_id`.
+SUGGEST_MAX = 2000
 # The cell separators a file may use; on a tie of the header's counts the first one is tried first.
 DELIMITERS = (',', ';')
 _DANGEROUS = ('=', '+', '-', '@', '\t', '\r')
@@ -142,6 +155,9 @@ def _read(text: str) -> tuple[dict[str, int], list[tuple[int, list[str]]]]:
         columns = _header_columns(header)
         if set(columns) != set(COLUMNS):
             raise FormatUnknown()
+        names = [cell.strip().lower() for cell in header]
+        if CHARGED in names:
+            columns[CHARGED] = names.index(CHARGED)
         rows = []
         for cells in reader:
             if not any(cell.strip() for cell in cells):
@@ -158,6 +174,8 @@ def _check_row(line: int, cells: list[str], columns: dict, cards: dict, seen: se
     def cell(name):
         index = columns[name]
         return _undefuse(cells[index].strip()) if index < len(cells) else ''
+
+    written = {name: cell(name) for name in COLUMNS}
 
     codes = []
     set_id, card_id = cell('set_id').upper(), cell('card_id').lower()
@@ -213,8 +231,13 @@ def _check_row(line: int, cells: list[str], columns: dict, cards: dict, seen: se
     row = {'line': line, 'set_id': set_id, 'card_id': card_id, 'foil': foil, 'qty': qty,
            'condition': condition, 'language': language,
            'purchase_price': None if purchase is None else str(purchase), 'selling': selling,
-           'sell_qty': sell_qty, 'sell_price': None if sell_price is None else str(sell_price)}
-    if any(code in _ERRORS for code in codes):
+           'sell_qty': sell_qty, 'sell_price': None if sell_price is None else str(sell_price),
+           'cells': written, 'similar_id': '', 'similar_name': ''}
+    if CHARGED in columns and cell(CHARGED).upper() == 'S':
+        # Loaded by an earlier import: never loaded again, and not a duplicate of anything.
+        row['status'] = 'skipped'
+        codes = ['already_charged']
+    elif any(code in _ERRORS for code in codes):
         row['status'] = 'error'
     else:
         key = (set_id, card_id, foil, condition, language, row['purchase_price'], selling,
@@ -225,6 +248,75 @@ def _check_row(line: int, cells: list[str], columns: dict, cards: dict, seen: se
         row['status'] = 'warning' if codes else 'ok'
     row['reason_codes'] = codes
     return row
+
+
+def _fuzzy(name: str | None) -> str:
+    """The name as the matcher compares it (`normalize_name`, else the plain `name_key`)."""
+    return normalize_name(name) or catalog.name_key(name or '')
+
+
+def _rank(card_id: str):
+    """Ties: a plain numeric printing first, then the lowest number, then natural order."""
+    number = catalog.card_number(card_id)
+    return (not card_id.isdigit(), number is None, number or 0, card_id)
+
+
+class _Suggester:
+    """The similar card of the rows that will not load (owner request 2026-12-03).
+
+    Works on the cards the preview already read (no query); the names of a set are grouped
+    and normalised once, and each distinct `(set, written name)` is matched once.
+    """
+
+    def __init__(self, cards: dict):
+        self.cards = cards
+        self.by_set: dict[str, dict[str, list[str]]] = {}
+        self.cache: dict[tuple[str, str], str] = {}
+
+    def _names(self, set_id: str) -> dict[str, list[str]]:
+        if set_id not in self.by_set:
+            names: dict[str, list[str]] = {}
+            for (card_set, card_id), card in self.cards.items():
+                if card_set == set_id:
+                    names.setdefault(_fuzzy(card.rbcar_name), []).append(card_id)
+            self.by_set[set_id] = {name: sorted(ids, key=_rank) for name, ids in names.items()
+                                   if name}
+        return self.by_set[set_id]
+
+    def _best_id(self, set_id: str, name: str) -> str:
+        key = (set_id, _fuzzy(name))
+        if key not in self.cache and len(self.cache) >= SUGGEST_MAX:
+            return ''
+        if key not in self.cache:
+            matcher = SequenceMatcher(autojunk=False)
+            matcher.set_seq2(key[1])
+            best, best_ids = SIMILAR_MIN, []
+            for candidate, ids in self._names(set_id).items():
+                matcher.set_seq1(candidate)
+                if matcher.real_quick_ratio() < best or matcher.quick_ratio() < best:
+                    continue
+                ratio = matcher.ratio()
+                if ratio > best:
+                    best, best_ids = ratio, [ids[0]]
+                elif ratio == best:
+                    best_ids.append(ids[0])
+            self.cache[key] = min(best_ids, key=_rank) if best_ids else ''
+        return self.cache[key]
+
+    def suggest(self, row: dict) -> tuple[str, str]:
+        """`(similar_id, similar_name)` of one row; `('', '')` when there is nothing to say."""
+        set_id, card_id, name = row['set_id'], row['card_id'], row['cells']['name']
+        card = self.cards.get((set_id, card_id))
+        if card is not None and catalog.name_key(name) == catalog.name_key(card.rbcar_name):
+            return '', ''
+        similar_id = self._best_id(set_id, name) if _fuzzy(name) else ''
+        if similar_id == card_id:
+            similar_id = ''
+        if card is not None:
+            return similar_id, card.rbcar_name or ''
+        if similar_id:
+            return similar_id, self.cards[(set_id, similar_id)].rbcar_name or ''
+        return '', ''
 
 
 def _summary_cards(rows: list[dict], cards: dict) -> dict:
@@ -249,6 +341,7 @@ def _summary_cards(rows: list[dict], cards: dict) -> dict:
 
 def _public(row: dict, summaries: dict) -> dict:
     out = {k: row[k] for k in ('line', 'status', 'reason_codes')}
+    out.update(similar_id=row.get('similar_id', ''), similar_name=row.get('similar_name', ''))
     summary = summaries.get((row['set_id'], row['card_id']))
     if summary is not None:
         out['card'] = summary
@@ -270,6 +363,10 @@ def create_preview(user, text: str, fmt: str = 'auto') -> dict:
     cards = {(c.rbcar_rbset_id, c.rbcar_id): c for c in db.session.query(RbCard).all()}
     seen: set = set()
     rows = [_check_row(line, cells, columns, cards, seen) for line, cells in raw_rows]
+    suggester = _Suggester(cards)
+    for row in rows:
+        if row['status'] in ('warning', 'error'):
+            row['similar_id'], row['similar_name'] = suggester.suggest(row)
 
     preview = RbImportPreview(rbimp_id=str(uuid.uuid4()), rbimp_user_id=user.id,
                               rbimp_format=FORMAT, rbimp_rows=rows, rbimp_created_at=now,
@@ -278,24 +375,47 @@ def create_preview(user, text: str, fmt: str = 'auto') -> dict:
     db.session.commit()
 
     summaries = _summary_cards(rows, cards)
-    counts = {'ok': 0, 'warning': 0, 'error': 0}
+    counts = {'ok': 0, 'warning': 0, 'error': 0, 'skipped': 0}
     for row in rows:
         counts[row['status']] += 1
-    printings = {(r['set_id'], r['card_id'], r['foil']) for r in rows if r['status'] != 'error'}
+    printings = {(r['set_id'], r['card_id'], r['foil']) for r in rows if r['status'] == 'ok'}
     return {'preview_id': preview.rbimp_id, 'format': FORMAT,
             'rows': [_public(row, summaries) for row in rows],
-            'summary': {'total': len(rows), **counts, 'printings': len(printings)}}
+            'summary': {'total': len(rows), **counts, 'will_load': counts['ok'],
+                        'printings': len(printings)}}
+
+
+def _charged(row: dict) -> str:
+    return 'S' if row['status'] in ('ok', 'skipped') else 'N'
+
+
+def _result_file(rows: list[dict]) -> dict:
+    """The result CSV: the export's BOM, separator and formula guard (`collection_export`).
+
+    A preview stored before the result file existed has no written cells: they come out empty.
+    """
+    lines = [[collection_export.defuse(value) for value in (
+        *((r.get('cells') or {}).get(name, '') for name in COLUMNS), _charged(r),
+        r.get('similar_id', ''), r.get('similar_name', ''), ';'.join(r['reason_codes']))]
+        for r in rows]
+    stamp = clock.utcnow().strftime('%Y%m%d%H%M%S')
+    return {'name': f'rbapp_import_result_{stamp}.csv',
+            'text': ''.join(collection_export.stream(lines, RESULT_COLUMNS, csv.QUOTE_MINIMAL))}
 
 
 def commit_preview(user, preview_id: str, mode: str) -> dict:
-    """Apply a preview in one transaction (`add` or `replace`); returns the counts."""
+    """Load the `ok` rows of a preview in one transaction (`add` or `replace`).
+
+    Returns the counts, one compact entry per row and the result file. Rows that are not `ok`
+    are never loaded, and in `replace` only the printings of the loaded rows are deleted.
+    """
     preview = db.session.get(RbImportPreview, preview_id)
     if preview is None or preview.rbimp_user_id != user.id \
             or preview.rbimp_expires_at <= clock.utcnow():
         raise PreviewExpired(preview_id)
     rows = preview.rbimp_rows
-    valid = [r for r in rows if r['status'] in ('ok', 'warning')]
-    skipped = len(rows) - len(valid)
+    valid = [r for r in rows if r['status'] == 'ok']
+    already = sum(1 for r in rows if r['status'] == 'skipped')
     cards = {(c.rbcar_rbset_id, c.rbcar_id): c for c in db.session.query(RbCard).all()}
     now = clock.utcnow()
 
@@ -338,4 +458,10 @@ def commit_preview(user, preview_id: str, mode: str) -> dict:
     except Exception:
         db.session.rollback()
         raise
-    return {'created': created, 'merged': merged, 'replaced': replaced, 'skipped': skipped}
+    return {'created': created, 'merged': merged, 'replaced': replaced,
+            'skipped': len(rows) - len(valid), 'charged': len(valid),
+            'not_charged': len(rows) - len(valid) - already, 'already_charged': already,
+            'rows': [{'line': r['line'], 'charged': _charged(r), 'reason_codes': r['reason_codes'],
+                      'similar_id': r.get('similar_id', ''),
+                      'similar_name': r.get('similar_name', '')} for r in rows],
+            'result_file': _result_file(rows)}
