@@ -1365,6 +1365,18 @@ layout on a desktop.
   and a list below, the summary as a side column from 1600 px; reasons from `import.reason.<code>`),
   mode (add, or replace behind a `ConfirmDialog` with the number of cards) and result
   (`POST /collection/import/commit`, then `['collection']` and `['cards']` are refreshed).
+  Only OK rows load (owner request 2026-12-03): the review says "Only rows without warnings or
+  errors are loaded; fix the others with the suggested id or name and upload the file again (rows
+  already loaded are skipped)." whenever a row will not load, and "No row will be loaded. Continue
+  to get the result file with the suggestions." when none will (Next stays enabled while the file
+  has rows, so the result file can still be had). The table gains Charged (`S` for an `ok` or
+  `skipped` row, else `N`, as the result file will say), Similar id and Similar name; the phone list
+  shows "Suggested: #66 · Ahri, Alluring". A row whose `charged` cell is `S` is status `skipped`
+  ("Already loaded", neutral badge, its own filter when there is one; the summary adds "Already
+  loaded: N"). The result step says "Loaded N rows, not loaded M." (plus "K rows were already loaded
+  and were skipped.") above the F3-e counters, and "Download result file" saves the CSV the server
+  built (`result_file {name, text}` of the commit answer) with `lib/saveBlob.ts` from memory (no
+  request; a keyboard button with its hint as description). The example download is unchanged.
   `import_expired` returns to the first step with the reason; `import_format_unknown` is shown there.
   Offline the wizard says `common:offline.editDisabled` and its actions are disabled.
 - ESLint: `collection` may import everything below `app`, like `catalog`.

@@ -55,7 +55,8 @@ def test_every_row_is_ok_in_the_preview(api):
     assert response.status_code == 200, response.get_data(as_text=True)
     data = response.get_json()['data']
     assert data['format'] == 'rbapp'
-    assert data['summary'] == {'total': 6, 'ok': 6, 'warning': 0, 'error': 0, 'printings': 6}
+    assert data['summary'] == {'total': 6, 'ok': 6, 'warning': 0, 'error': 0, 'skipped': 0,
+                               'will_load': 6, 'printings': 6}
     rows = {(r['card_id']): r for r in data['rows']}
     assert [r['reason_codes'] for r in data['rows']] == [[]] * 6
     assert rows['66']['purchase_price'] == 12.5
@@ -114,7 +115,8 @@ def test_a_changed_name_warns_on_its_row_only(api, shape):
         (6, '4', 'ok', []),
         (7, '7', 'ok', []),
     ]
-    assert data['summary'] == {'total': 6, 'ok': 5, 'warning': 1, 'error': 0, 'printings': 6}
+    assert data['summary'] == {'total': 6, 'ok': 5, 'warning': 1, 'error': 0, 'skipped': 0,
+                               'will_load': 5, 'printings': 5}
     rows = {r['card_id']: r for r in data['rows']}
     assert rows['66']['purchase_price'] == 12.5 and rows['66']['qty'] == 1
     assert rows['30']['selling'] is True and rows['30']['sell_price'] == 8.0
@@ -126,7 +128,8 @@ def test_the_unedited_example_saved_as_one_column_is_all_ok(api):
     lines = example_text()[len(BOM):].rstrip('\n').split('\n')
     text = BOM + '\r\n'.join(_one_column_sheet(lines)) + '\r\n'
     data = api.post(PREVIEW, json={'text': text}).get_json()['data']
-    assert data['summary'] == {'total': 6, 'ok': 6, 'warning': 0, 'error': 0, 'printings': 6}
+    assert data['summary'] == {'total': 6, 'ok': 6, 'warning': 0, 'error': 0, 'skipped': 0,
+                               'will_load': 6, 'printings': 6}
 
 
 def test_a_single_cell_row_that_is_not_a_line_stays_an_error(api):

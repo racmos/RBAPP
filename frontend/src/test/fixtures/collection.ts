@@ -139,6 +139,8 @@ export const importPreview: ImportPreview = {
       selling: true,
       sell_qty: 2,
       sell_price: 1.3,
+      similar_id: '',
+      similar_name: '',
     },
     {
       line: 3,
@@ -155,6 +157,8 @@ export const importPreview: ImportPreview = {
       selling: false,
       sell_qty: 0,
       sell_price: null,
+      similar_id: '',
+      similar_name: '',
     },
     {
       line: 4,
@@ -170,12 +174,27 @@ export const importPreview: ImportPreview = {
       selling: false,
       sell_qty: 0,
       sell_price: null,
+      similar_id: '',
+      similar_name: '',
     },
   ],
-  summary: { total: 3, ok: 1, warning: 1, error: 1, printings: 2 },
+  summary: { total: 3, ok: 1, warning: 1, error: 1, skipped: 0, will_load: 1, printings: 2 },
 };
 
-export const importResult: ImportResult = { created: 2, merged: 0, replaced: 0, skipped: 1 };
+export const importResult: ImportResult = {
+  created: 2,
+  merged: 0,
+  replaced: 0,
+  skipped: 1,
+  charged: 2,
+  not_charged: 1,
+  already_charged: 0,
+  rows: [],
+  result_file: {
+    name: 'rbapp_import_result_20261028101500.csv',
+    text: '\ufeffset_id,card_id,name,foil,qty,condition,language,purchase_price,selling,sell_qty,sell_price,charged,similar_id,similar_name,reason\n',
+  },
+};
 
 /** The RBAPP file the export handler answers with. */
 export const exportCsv =

@@ -365,7 +365,9 @@ Two steps, both `U`, JSON bodies. Only the RBAPP format (the file `GET /collecti
 is read; other formats wait for the owner's samples.
 
 - `POST /collection/import/preview` `{text, format?: "auto"|"rbapp"}` -> 200 `{preview_id, format,
-  rows, summary: {total, ok, warning, error, printings}}`. `text` is at most 2 MB and 10 000 data
+  rows, summary: {total, ok, warning, error, skipped, will_load, printings}}` (`skipped` = rows
+  marked `charged` `S`, `will_load` = `ok`, `printings` = distinct (set, card, foil) of the `ok`
+  rows: what `replace` would replace). `text` is at most 2 MB and 10 000 data
   rows (else `validation_error`, field `text`, `out_of_range`, `params.max`). A UTF-8 BOM is
   stripped; the header is required and must contain every RBAPP column (any order, any case,
   extra columns ignored), else 400 `import_format_unknown`. The cell separator is `,` or `;`
@@ -378,16 +380,19 @@ is read; other formats wait for the owner's samples.
   `rbapp` for both separators. Nothing is written to the collection.
   The parsed rows are stored in `rbimportpreviews` for 30 minutes; expired previews are deleted at
   the start of every preview request and a user keeps only their latest one.
-- Each row is `{line (1-based, header = 1), status: ok|warning|error, reason_codes, card?
-  (CardSummary when resolved), set_id, card_id, foil, qty, condition, language, purchase_price,
-  selling, sell_qty, sell_price}`. Reason codes: errors `card_not_found`, `invalid_value` (foil,
+- Each row is `{line (1-based, header = 1), status: ok|warning|error|skipped, reason_codes,
+  similar_id, similar_name, card? (CardSummary when resolved), set_id, card_id, foil, qty,
+  condition, language, purchase_price, selling, sell_qty, sell_price}`. Reason codes: errors `card_not_found`, `invalid_value` (foil,
   language or selling), `foil_not_allowed`, `invalid_qty` (1-9999), `invalid_price` (empty or >= 0
   up to 999999.99, `.` or `,` as decimal separator whatever the cell separator: `12,50` unquoted in a
   `;` file or quoted `"12,50"` in a comma file = 12.50; more than two decimals are rounded half up,
   so `1,234` = 1.23, never 1234; a thousands separator is not read, `1.234,50` is
   `invalid_price`), `invalid_sell_qty` (0-`qty`); warnings
-  `name_mismatch` (the key wins), `unknown_condition` (stored as null), `duplicate_row` (same merge
-  key as an earlier row; merged on commit). `set_id` is upper-cased and `card_id` lower-cased;
+  `name_mismatch` (the name does not match the card of the code, `name_key` compare),
+  `unknown_condition`, `duplicate_row` (same merge key as an earlier row that is not `skipped`);
+  neutral `already_charged` (status `skipped`: the row's `charged` cell is `S`, any case, so it was
+  loaded by an earlier import; it is never loaded again, is not checked for duplicates and gets no
+  suggestion). Only `ok` rows load (owner request 2026-12-03): warnings and errors never do. `set_id` is upper-cased and `card_id` lower-cased;
   `foil` accepts `S|N|true|false|1|0`; an empty `sell_qty` is 0, or `qty` when `selling` is `Y`;
   a leading `'` that the export adds before formula-like text is removed. A data row read as one
   cell that is itself a line of the file's separator is split again with that separator (owner
@@ -397,12 +402,47 @@ is read; other formats wait for the owner's samples.
   Only one-cell rows are split, so a quoted name holding `,` or `;` in a normal row is never cut.
   The example file of the wizard stays comma-separated.
 - `POST /collection/import/commit` `{preview_id, mode: "add"|"replace"}` -> 200 `{created, merged,
-  replaced, skipped}`. An unknown, expired or another user's preview -> 410 `import_expired`. One
-  transaction, all or nothing: `add` adds every `ok`/`warning` row with the merge rule of
-  `POST /collection`; `replace` first deletes the user's lines of every (set, card, foil) present
-  in the valid rows (`replaced` counts them), printings not in the file are untouched. Error rows
-  are skipped. The preview is deleted when the commit succeeds. The commit never reads the text
-  again: it applies the rows the preview stored, so a `;` file commits exactly what it previewed.
+  replaced, skipped, charged, not_charged, already_charged, rows, result_file}`. An unknown,
+  expired or another user's preview -> 410 `import_expired`. Only the `ok` rows load (owner request
+  2026-12-03), in one transaction (all of them or none; a failure loads nothing and keeps the
+  preview); every other row is left out and reported, so the load is partial by design: `add` adds
+  each `ok` row with the merge rule of `POST /collection`; `replace` first deletes the user's lines
+  of every (set, card, foil) of the **loaded** rows (`replaced` counts them); a row that does not
+  load never deletes anything, and printings not in the file are untouched. `charged` = rows
+  loaded now, `not_charged` = warning and error rows, `already_charged` = `skipped` rows,
+  `skipped` = `not_charged + already_charged` (rows not loaded by this commit). A preview without
+  `ok` rows is still a 200 that loads nothing (`charged: 0`) and returns its result file. `rows` =
+  one `{line, charged: "S"|"N", reason_codes, similar_id, similar_name}` per data row (`S` for a
+  loaded or `skipped` row). `result_file` = `{name: "rbapp_import_result_<UTC yyyymmddHHMMSS>.csv",
+  text}`, the result CSV built by the server (no other route; the wizard saves it from memory): a
+  UTF-8 BOM, `,` separator, `\n` line ends, minimal quoting, every cell through the export's formula
+  guard (`collection_export.defuse`: a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a
+  leading `'`, which the import removes again), header exactly
+  `set_id,card_id,name,foil,qty,condition,language,purchase_price,selling,sell_qty,sell_price,charged,similar_id,similar_name,reason`,
+  one line per data row in file order: the 11 RBAPP cells as written (trimmed, the export's `'`
+  removed; a `;` file comes back comma-separated with its cells unchanged, e.g. `12,50`), `charged`,
+  the suggestion and `reason` = the reason codes joined by `;` (empty for a loaded row). Re-upload:
+  the result file is a valid import file (extra columns are ignored, `charged` `S` rows are
+  `skipped`), so the user fixes the `N` rows and uploads the whole file again: only the fixed rows
+  load and nothing is loaded twice. The preview is deleted when the commit succeeds. The commit never
+  reads the text again: it applies the rows the preview stored (with the written cells and the
+  suggestions), so a `;` file commits exactly what it previewed. A preview stored before this change
+  commits with empty written cells in its result file.
+- Suggestions (`similar_id`, `similar_name`; empty strings when there is nothing to propose) are
+  computed at preview time only for `warning` and `error` rows, from the catalog the preview already
+  read (no extra query, whatever the number of rows): when the written (set, card) exists and its
+  `name_key` equals the written name's, nothing; when it exists, `similar_name` = its catalog name
+  (what that code really is, also when the name cell is empty); `similar_id` = the card id **in the
+  written set** whose name best matches the written one: both names through
+  `cardmarket_matcher.normalize_name` (else `name_key`), `difflib.SequenceMatcher` ratio >= 0.6
+  (quick-ratio prefilter), ties by a plain numeric id first, then the lowest number, then natural
+  order (so `45` before `300` before `12a`; alt and signed printings only when no plain one has
+  that name); empty when the name is empty, the set has no cards (unknown set) or the best match is
+  the written id. When the written code has no card, `similar_name` = the catalog name of the
+  `similar_id` card, so one round of fixing is enough (owner decision 2026-12-03). Each distinct
+  (set, normalised written name) is matched once per preview, at most 2000 (`SUGGEST_MAX`); later
+  ones get no `similar_id`. Measured on the SQLite test database with 5 sets x 300 cards: 500
+  distinct non-OK names ~0.95 s (about 2 ms each).
 
 ### Collection writes (F3-c)
 

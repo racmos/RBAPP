@@ -7,12 +7,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { axe } from 'vitest-axe';
 import { clearToasts } from '@/components/ui/toastStore';
 import { exportCsv } from '@/test/fixtures/collection';
-import { API, NO_PREFS, failure, signedInSession } from '@/test/msw/handlers';
+import type { ImportPreview, ImportResult } from '@/api/types';
+import { API, NO_PREFS, failure, ok, signedInSession } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
 import { EXAMPLE_CSV, EXAMPLE_FILE_NAME, RBAPP_HEADER } from './importExample';
 
 const LONG = { timeout: 10000 };
+const ONLY_OK_HINT =
+  'Only rows without warnings or errors are loaded; fix the others with the suggested id or name and upload the file again (rows already loaded are skipped).';
 const MB2 = 2 * 1024 * 1024;
 
 type Sent = { path: string; body: Record<string, unknown> };
@@ -216,7 +219,7 @@ describe('ImportWizard review (F3-i S2)', () => {
   it('lists every row with its status, card and joined reasons', async () => {
     await openWizard();
     await pasteAndReview();
-    expect(screen.getByText('Rows with errors will not be imported.')).toBeVisible();
+    expect(screen.getByText(ONLY_OK_HINT)).toBeVisible();
     const table = screen.getByRole('table', { name: 'Review' });
     const headers = within(table)
       .getAllByRole('columnheader')
@@ -230,7 +233,7 @@ describe('ImportWizard review (F3-i S2)', () => {
     expect(within(ember).getByText('Warning')).toBeVisible();
     expect(
       within(ember).getByText(
-        'The name does not match; the catalog name is used. Unknown condition; imported without one.',
+        'The name does not match the card of this code; the row is not loaded. Unknown condition; the row is not loaded.',
       ),
     ).toBeVisible();
     const missing = within(table).getByRole('row', { name: /XXX · #999/ });
@@ -299,7 +302,7 @@ describe('ImportWizard commit (F3-i S2, S4)', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Replace these cards' }));
     expect(
       screen.getByText(
-        "For each card in the file your current lines of that card are deleted and the file's lines are added. The rest of your collection does not change.",
+        "For each card loaded from the file your current lines of that card are deleted and the file's lines are added. The rest of your collection does not change.",
       ),
     ).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Import' }));
@@ -391,4 +394,239 @@ describe.each([390, 1280, 1700])('ImportWizard layout at %i px (F3-i S3)', (widt
     await screen.findByRole('group', { name: 'Mode' });
     expect(await axe(container)).toHaveNoViolations();
   }, 30000);
+});
+
+/** Owner request 2026-12-03: only OK rows load; result file with CHARGED and suggestions. */
+const blank = {
+  foil: false,
+  qty: 1,
+  condition: null,
+  language: null,
+  purchase_price: null,
+  selling: false,
+  sell_qty: 0,
+  sell_price: null,
+};
+const mixedPreview: ImportPreview = {
+  preview_id: 'prev-9',
+  format: 'rbapp',
+  rows: [
+    {
+      ...blank,
+      line: 2,
+      status: 'ok',
+      reason_codes: [],
+      set_id: 'OGN',
+      card_id: '35',
+      similar_id: '',
+      similar_name: '',
+    },
+    {
+      ...blank,
+      line: 3,
+      status: 'warning',
+      reason_codes: ['name_mismatch'],
+      set_id: 'OGN',
+      card_id: '66',
+      similar_id: '',
+      similar_name: 'Ahri, Alluring',
+    },
+    {
+      ...blank,
+      line: 4,
+      status: 'error',
+      reason_codes: ['card_not_found'],
+      set_id: 'OGN',
+      card_id: '999',
+      similar_id: '66',
+      similar_name: 'Ahri, Alluring',
+    },
+    {
+      ...blank,
+      line: 5,
+      status: 'skipped',
+      reason_codes: ['already_charged'],
+      set_id: 'OGN',
+      card_id: '4',
+      similar_id: '',
+      similar_name: '',
+    },
+  ],
+  summary: { total: 4, ok: 1, warning: 1, error: 1, skipped: 1, will_load: 1, printings: 1 },
+};
+const RESULT_TEXT =
+  '﻿set_id,card_id,name,foil,qty,condition,language,purchase_price,selling,sell_qty,sell_price,charged,similar_id,similar_name,reason\n' +
+  'OGN,35,"Vayne, Hunter",N,1,,,,,,,S,,,\n';
+const mixedResult: ImportResult = {
+  created: 1,
+  merged: 0,
+  replaced: 0,
+  skipped: 3,
+  charged: 1,
+  not_charged: 2,
+  already_charged: 1,
+  rows: [
+    { line: 2, charged: 'S', reason_codes: [], similar_id: '', similar_name: '' },
+    {
+      line: 3,
+      charged: 'N',
+      reason_codes: ['name_mismatch'],
+      similar_id: '',
+      similar_name: 'Ahri, Alluring',
+    },
+    {
+      line: 4,
+      charged: 'N',
+      reason_codes: ['card_not_found'],
+      similar_id: '66',
+      similar_name: 'Ahri, Alluring',
+    },
+    { line: 5, charged: 'S', reason_codes: ['already_charged'], similar_id: '', similar_name: '' },
+  ],
+  result_file: { name: 'rbapp_import_result_20261203101500.csv', text: RESULT_TEXT },
+};
+
+describe('ImportWizard result file and suggestions (owner request 2026-12-03)', () => {
+  const saved: { name: string; href: string }[] = [];
+  const blobs: Blob[] = [];
+
+  beforeAll(() => {
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      blobs.push(blob);
+      return `blob:result/${blobs.length}`;
+    });
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  beforeEach(() => {
+    saved.length = 0;
+    blobs.length = 0;
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push({ name: this.download, href: this.href });
+    });
+  });
+
+  const useMixed = (preview = mixedPreview, result = mixedResult) =>
+    server.use(
+      http.post(`${API}/collection/import/preview`, () => ok(preview)),
+      http.post(`${API}/collection/import/commit`, () => ok(result)),
+    );
+
+  async function review() {
+    await userEvent.click(screen.getByRole('textbox', { name: 'Or paste the content here' }));
+    await userEvent.paste(exportCsv);
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }));
+    await screen.findByText(
+      'OK: 1 · With warnings: 1 · With errors: 1 · Already loaded: 1 · Distinct cards: 1',
+      {},
+      LONG,
+    );
+  }
+
+  it('the review table says which rows would load and shows the suggestions', async () => {
+    useMixed();
+    await openWizard();
+    await review();
+    expect(screen.getByText(ONLY_OK_HINT)).toBeVisible();
+    const table = screen.getByRole('table', { name: 'Review' });
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent);
+    expect(headers).toEqual(expect.arrayContaining(['Charged', 'Similar id', 'Similar name']));
+    const okRow = within(table).getByRole('row', { name: /OGN · #35/ });
+    expect(within(okRow).getByText('S')).toBeVisible();
+    const typo = within(table).getByRole('row', { name: /OGN · #66/ });
+    expect(within(typo).getByText('N')).toBeVisible();
+    expect(within(typo).getByText('Ahri, Alluring')).toBeVisible();
+    const missing = within(table).getByRole('row', { name: /OGN · #999/ });
+    expect(within(missing).getByText('66')).toBeVisible();
+    expect(within(missing).getByText('Ahri, Alluring')).toBeVisible();
+    const skipped = within(table).getByRole('row', { name: /OGN · #4\b/ });
+    expect(within(skipped).getByText('Already loaded')).toBeVisible();
+    expect(within(skipped).getByText('Loaded by an earlier import; skipped.')).toBeVisible();
+    expect(within(skipped).getByText('S')).toBeVisible();
+    await userEvent.click(screen.getByRole('radio', { name: 'Already loaded' }));
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+  }, 20000);
+
+  it('the phone list shows the suggestion of a row', async () => {
+    useMixed();
+    await openWizard(390);
+    await review();
+    const list = screen.getByRole('list', { name: 'Review' });
+    expect(within(list).getByText('Suggested: #66 · Ahri, Alluring')).toBeVisible();
+    expect(within(list).getByText('Suggested: Ahri, Alluring')).toBeVisible();
+  }, 20000);
+
+  it('after the commit says what loaded and saves the result file from the keyboard', async () => {
+    useMixed();
+    await openWizard();
+    await review();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    expect(await screen.findByText('Loaded 1 row, not loaded 2.', {}, LONG)).toBeVisible();
+    expect(screen.getByText('1 row was already loaded and was skipped.')).toBeVisible();
+    const button = screen.getByRole('button', { name: 'Download result file' });
+    expect(button).toHaveAccessibleDescription(
+      'The file lists every row with charged S or N and a suggested id or name for the rows that did not load. Fix those rows and upload the whole file again.',
+    );
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(saved).toEqual([
+      { name: 'rbapp_import_result_20261203101500.csv', href: 'blob:result/1' },
+    ]);
+    expect(blobs[0].type).toBe('text/csv;charset=utf-8');
+    const bytes = new Uint8Array(await blobs[0].arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)).toBe(RESULT_TEXT);
+  }, 30000);
+
+  it('a file where no row loads can still be committed for its result file', async () => {
+    const none: ImportPreview = {
+      ...mixedPreview,
+      rows: mixedPreview.rows.filter((row) => row.status === 'error'),
+      summary: { total: 1, ok: 0, warning: 0, error: 1, skipped: 0, will_load: 0, printings: 0 },
+    };
+    useMixed(none, {
+      ...mixedResult,
+      created: 0,
+      skipped: 1,
+      charged: 0,
+      not_charged: 1,
+      already_charged: 0,
+    });
+    await openWizard();
+    await userEvent.click(screen.getByRole('textbox', { name: 'Or paste the content here' }));
+    await userEvent.paste(exportCsv);
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }));
+    expect(
+      await screen.findByText(
+        'No row will be loaded. Continue to get the result file with the suggestions.',
+        {},
+        LONG,
+      ),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Import' }));
+    expect(await screen.findByText('Loaded 0 rows, not loaded 1.', {}, LONG)).toBeVisible();
+    expect(screen.queryByText(/already loaded and/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download result file' })).toBeEnabled();
+  }, 30000);
+
+  it.each([390, 1280])(
+    'is axe clean in review and result at %i px',
+    async (width) => {
+      useMixed();
+      const { container } = await openWizard(width);
+      await review();
+      expect(await axe(container)).toHaveNoViolations();
+      await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Import' }));
+      await screen.findByRole('button', { name: 'Download result file' }, LONG);
+      expect(await axe(container)).toHaveNoViolations();
+    },
+    30000,
+  );
 });

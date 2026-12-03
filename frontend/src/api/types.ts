@@ -589,7 +589,8 @@ export type CollectionBulkSet = Partial<{
 /** `GET /collection/export` formats (F3-d). */
 export type ExportFormat = 'rbapp' | 'cardmarket';
 
-export type ImportRowStatus = 'ok' | 'warning' | 'error';
+/** `skipped`: the row's `charged` cell is `S` (loaded by an earlier import; owner request 2026-12-03). */
+export type ImportRowStatus = 'ok' | 'warning' | 'error' | 'skipped';
 
 export type ImportReasonCode =
   | 'card_not_found'
@@ -600,9 +601,14 @@ export type ImportReasonCode =
   | 'unknown_condition'
   | 'invalid_price'
   | 'invalid_sell_qty'
-  | 'duplicate_row';
+  | 'duplicate_row'
+  | 'already_charged';
 
-/** One parsed row of `POST /collection/import/preview` (F3-e); `line` counts the header as 1. */
+/**
+ * One parsed row of `POST /collection/import/preview` (F3-e); `line` counts the header as 1.
+ * Only `ok` rows load. `similar_id` / `similar_name` are the suggestion for a row that does not
+ * load (empty when there is none).
+ */
 export type ImportRow = {
   line: number;
   status: ImportRowStatus;
@@ -618,18 +624,51 @@ export type ImportRow = {
   selling: boolean | null;
   sell_qty: number | null;
   sell_price: number | null;
+  similar_id: string;
+  similar_name: string;
 };
 
 export type ImportPreview = {
   preview_id: string;
   format: string;
   rows: ImportRow[];
-  summary: { total: number; ok: number; warning: number; error: number; printings: number };
+  summary: {
+    total: number;
+    ok: number;
+    warning: number;
+    error: number;
+    printings: number;
+    skipped: number;
+    will_load: number;
+  };
 };
 
 export type ImportMode = 'add' | 'replace';
 
-export type ImportResult = { created: number; merged: number; replaced: number; skipped: number };
+/** One row of the commit answer: `charged` S = loaded now or by an earlier import. */
+export type ImportResultRow = {
+  line: number;
+  charged: 'S' | 'N';
+  reason_codes: ImportReasonCode[];
+  similar_id: string;
+  similar_name: string;
+};
+
+/**
+ * `POST /collection/import/commit`: `skipped` = rows not loaded by this commit
+ * (`not_charged` + `already_charged`); `result_file` is the CSV the server built.
+ */
+export type ImportResult = {
+  created: number;
+  merged: number;
+  replaced: number;
+  skipped: number;
+  charged: number;
+  not_charged: number;
+  already_charged: number;
+  rows: ImportResultRow[];
+  result_file: { name: string; text: string };
+};
 
 /**
  * Product kinds of `rbproducts`, in display order: the owner's taxonomy of 2026-11-20 over the

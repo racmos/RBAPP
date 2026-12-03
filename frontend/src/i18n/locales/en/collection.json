@@ -269,42 +269,56 @@
       "tooBig": "The file is larger than 2 MB."
     },
     "summary": "OK: {{ok}} · With warnings: {{warning}} · With errors: {{error}} · Distinct cards: {{printings}}",
+    "summaryWithSkipped": "OK: {{ok}} · With warnings: {{warning}} · With errors: {{error}} · Already loaded: {{skipped}} · Distinct cards: {{printings}}",
+    "noneWillLoad": "No row will be loaded. Continue to get the result file with the suggestions.",
     "status": {
       "ok": "OK",
       "warning": "Warning",
-      "error": "Error"
+      "error": "Error",
+      "skipped": "Already loaded"
     },
     "statusFilter": {
       "all": "All"
     },
-    "skipNote": "Rows with errors will not be imported.",
+    "skipNote": "Only rows without warnings or errors are loaded; fix the others with the suggested id or name and upload the file again (rows already loaded are skipped).",
     "columns": {
       "line": "Line",
       "status": "Status",
       "card": "Card",
-      "reasons": "Reasons"
+      "reasons": "Reasons",
+      "charged": "Charged",
+      "similarId": "Similar id",
+      "similarName": "Similar name"
     },
+    "suggested": "Suggested: {{text}}",
     "reason": {
       "card_not_found": "The card is not in the catalog.",
-      "name_mismatch": "The name does not match; the catalog name is used.",
+      "name_mismatch": "The name does not match the card of this code; the row is not loaded.",
       "invalid_value": "A value is not valid.",
       "foil_not_allowed": "This card has no foil version.",
       "invalid_qty": "The quantity must be between 1 and 9999.",
-      "unknown_condition": "Unknown condition; imported without one.",
+      "unknown_condition": "Unknown condition; the row is not loaded.",
       "invalid_price": "The price is not valid.",
       "invalid_sell_qty": "Copies to sell cannot exceed the quantity.",
-      "duplicate_row": "Repeated row; it will be added to the previous one."
+      "duplicate_row": "Repeated row; it is not loaded.",
+      "already_charged": "Loaded by an earlier import; skipped."
     },
     "mode": {
       "add": "Add to my collection",
       "addHint": "Adds the copies; identical lines are merged.",
       "replace": "Replace these cards",
-      "replaceHint": "For each card in the file your current lines of that card are deleted and the file's lines are added. The rest of your collection does not change."
+      "replaceHint": "For each card loaded from the file your current lines of that card are deleted and the file's lines are added. The rest of your collection does not change."
     },
     "commit": "Import",
     "confirmReplace_one": "Replace {{count}} card in your collection?",
     "confirmReplace_other": "Replace {{count}} cards in your collection?",
     "result": "Created: {{created}} · Merged: {{merged}} · Cards replaced: {{replaced}} · Skipped: {{skipped}}",
+    "resultLoaded_one": "Loaded {{count}} row, not loaded {{notLoaded}}.",
+    "resultLoaded_other": "Loaded {{count}} rows, not loaded {{notLoaded}}.",
+    "resultAlready_one": "{{count}} row was already loaded and was skipped.",
+    "resultAlready_other": "{{count}} rows were already loaded and were skipped.",
+    "downloadResult": "Download result file",
+    "downloadResultHint": "The file lists every row with charged S or N and a suggested id or name for the rows that did not load. Fix those rows and upload the whole file again.",
     "goCollection": "Go to the collection",
     "again": "Import another file",
     "back": "Back",
