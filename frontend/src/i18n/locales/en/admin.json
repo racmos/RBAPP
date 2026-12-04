@@ -304,6 +304,12 @@
     "warning": "{{card}} · {{rule}}: {{message}}",
     "warningsMore_one": "and {{count}} more",
     "warningsMore_other": "and {{count}} more",
+    "referenceOk": "Reference check: {{held}} held, {{proposed}} proposed",
+    "referenceOkErrors_one": "Reference check: {{held}} held, {{proposed}} proposed, {{count}} failed check",
+    "referenceOkErrors_other": "Reference check: {{held}} held, {{proposed}} proposed, {{count}} failed checks",
+    "referenceStale": "Reference check skipped: a reference snapshot is older than 30 days.",
+    "referenceNone": "Reference check skipped: a reference snapshot is missing or unreadable.",
+    "referenceReview": "Review the reference changes",
     "checks": {
       "title": "Card checks",
       "hint": "Read-only checks of the stored catalog; each sync also lists those of its sets. Fix a card in Admin → Cards.",
@@ -485,7 +491,9 @@
     "bulkResult": "Approved: {{approved}} · Rejected: {{rejected}} · Stale: {{stale}} · Already decided: {{decided}}",
     "imageWarning": "Change applied, but the new image could not be downloaded.",
     "emptyPending": "There are no pending changes.",
-    "emptyOther": "No changes match these filters."
+    "emptyOther": "No changes match these filters.",
+    "fromReferences": "From references",
+    "referenceBadge": "Both references agree"
   },
   "panels": {
     "editor": "Editor",

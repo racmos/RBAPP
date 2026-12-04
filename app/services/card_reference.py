@@ -255,6 +255,21 @@ def load_snapshot(name: str, root=None, now: Optional[datetime] = None) -> Optio
     return Snapshot(name, fetched_at, count, dropped, cards, now)
 
 
+def load_references(root=None, now: Optional[datetime] = None):
+    """`(status, references)` for the cross-check (F13-i G4): `('ok', References)` when both
+    snapshots load and neither is older than 30 days at `now` (default: the clock), else
+    `('none', None)` (one missing or unreadable) or `('stale', None)`. Files only."""
+    from app.services.card_reference_check import References
+    if now is not None and now.tzinfo is not None:
+        now = now.astimezone(timezone.utc).replace(tzinfo=None)
+    snapshots = [load_snapshot(name, root, now) for name in SOURCES]
+    if any(snap is None for snap in snapshots):
+        return 'none', None
+    if any(snap.stale for snap in snapshots):
+        return 'stale', None
+    return 'ok', References(*snapshots)
+
+
 def overview(root=None) -> dict:
     """`{dotgg: info | None, piltover: info | None}` for GET /admin/overview: files only."""
     snapshots = {name: load_snapshot(name, root) for name in SOURCES}

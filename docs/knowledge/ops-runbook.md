@@ -1325,8 +1325,76 @@ api.dotgg.gg is not in the expected format` (the site changed: the parser in
 The refresh only runs when the timer is installed: **not installing it disables it**. To stop it:
 `sudo systemctl disable --now riftbound-reference-refresh.timer`, remove the two files from
 `/etc/systemd/system/`, `sudo systemctl daemon-reload`. The snapshot files can be deleted (`REFERENCE_DIR`): the
-overview then shows `null` and nothing else uses them until PR 4 of the card guard. Reverting the code removes
-the command and the overview field (deploy with a restart).
+overview then shows `null` and the Riot sync stops cross-checking (`reference: none`, see "Reference cross-check
+(F13-i G4)"). Reverting the code removes the command and the overview field (deploy with a restart).
+
+## Reference cross-check (F13-i G4)
+
+From G4 the Riot sync **reads** the two reference snapshots (never the sites) and cross-checks the gallery with
+them. Owner decisions 2026-12-02/04: the references win only as **proposals**, never silently. Design:
+`docs/requirements/F13/F13-i-card-data-guard-design.md` → G4; API detail: `docs/api.md` → `riot_sync` result and
+`GET /admin/riot/changes`.
+
+- **When**: only when both snapshots load and neither is older than 30 days (**stale**) at the time of the run,
+  and only for a card both snapshots carry and a field both agree on. Fields: type, domain, energy, power, might,
+  rarity (never the name). Copies (`*X` sets, PLAT) are never checked. One source disagreeing, a card missing
+  from a snapshot, a missing or stale snapshot: no check, only counters.
+- **Comparison** (`app/services/card_reference_check.py`, shared by the sync, the Changes screen and
+  `flask cards audit`): empty stat = 0 (`''`, NULL, `0`, `'0'`), domain and type are sets of words (order and case
+  ignored), `Colorless` = no domain, rarity exact (empty = none). These are the representation differences the
+  catalog had with both snapshots on 2026-12-04 (power `''` vs `0` on 571 cards, empty energy/might vs 0, 76
+  Battlefields `Colorless` vs empty, 3 domain word orders): they are never differences.
+- **Hold**: a gallery value that differs from the stored one **and** contradicts the value both references agree
+  on is held: not applied (even before release and in the 14 days after), not proposed. The job result counts
+  `held_by_reference`. A G1 lock still wins (that field counts `locked`, not held).
+- **Propose**: a stored value that differs from the value both references agree on (also when Riot says the same
+  wrong value, the RAD-106 case, and right after a new card is inserted as Riot says) gets **one pending change**
+  with the reference value (`reference_proposed`). The sync never applies it. A pending change of that field with
+  another value is set to the reference value; one that already has it is left alone; a reference value you
+  rejected is never proposed again (until a later approval of that field).
+- **Job result**: per set and in total `held_by_reference`, `reference_proposed`, `reference_checked`,
+  `reference_skipped`, `reference_error` (a check that failed: logged, the card synced as without references,
+  never a failed sync), and `reference: ok | none | stale`. Admin → Riot → the job detail says "Reference check:
+  N held, M proposed" or why it was skipped.
+
+### Approve a batch
+
+Admin → Riot → Changes: the rows both references agree with carry "Both references agree"; the **From
+references** chip lists only them (`?reference=true`, computed on read from the current snapshots: no column, no
+migration). Set "Per page" to 200, tick "Select the pending ones on this page", "Approve selected", confirm; repeat
+per page. Rejecting a row locks that value (it is not proposed again). The flag is computed against the snapshots
+**now**: after a refresh that changes a value, the badge follows the new snapshots; while a snapshot is missing or
+stale no row carries it and the chip lists nothing.
+
+### Audit by hand: `flask cards audit`
+
+Read only, no network: compares the stored catalog with both snapshots with the same rules, one line per
+difference, then a summary.
+
+```bash
+venv/bin/flask cards audit                                   # every set and compared field
+venv/bin/flask cards audit --set RAD                         # one set
+venv/bin/flask cards audit --field domain --field rarity     # some fields (type, domain, energy, power, might, rarity)
+```
+
+```
+RAD-106 domain Fury -> Chaos
+RAD-t01 type (empty) -> Token Unit
+2 differences in 2 cards (1379 cards checked, <n> not in both snapshots, <n> fields the snapshots disagree on, <n> copies skipped).
+```
+
+`(empty)` = no stored value. Exit 0 = no difference (`No differences (...)`), 1 = differences, 2 = a snapshot is
+missing or unreadable (``Cannot audit: the <source> snapshot is missing or unreadable. Run `flask cards reference
+refresh` first.``) or `--set` names an unknown set. A stale snapshot is still audited, with a `WARNING: the
+<source> snapshot is N days old (stale).` line on stderr. A difference listed here is what the next sync proposes
+(unless that value was rejected, or the same change is already pending); copies inherit from their base card.
+
+### Deploy and roll back
+
+Deploy: pull + frontend build + **restart** (no migration, no data change). The first sync after the deploy may
+open pending reference changes: review them with the chip above. Roll back: revert the code and restart, or make
+the check inactive without a deploy by moving the snapshot files out of `REFERENCE_DIR` (`reference: none`; the
+pending reference rows stay and can be rejected or approved as usual).
 
 ## Missing promo cards (CM-h)
 

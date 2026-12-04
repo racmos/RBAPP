@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useSearchNavigation } from '@/catalog';
 import { listAdminSets } from '@/api/endpoints';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { FilterChip } from '@/components/ui/FilterChip';
 import { Input } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -42,6 +44,8 @@ export type AdminChange = {
   job_id: number | null;
   decided_at: string | null;
   decided_by: string | null;
+  /** F13-i G4: both reference snapshots agree with `new_value` (computed on read). */
+  reference: boolean;
 };
 
 type ChangesResponse = {
@@ -93,7 +97,7 @@ async function fetchChanges(
   signal?: AbortSignal,
 ): Promise<ChangesResponse> {
   const query = new URLSearchParams();
-  for (const key of ['status', 'set', 'field', 'q', 'page', 'per_page']) {
+  for (const key of ['status', 'set', 'field', 'q', 'reference', 'page', 'per_page']) {
     const value = params.get(key);
     if (value) query.set(key, value);
   }
@@ -259,6 +263,7 @@ export function ChangesPage() {
       if (detail && pendingOnPage.includes(detail.id)) setDetail(null);
     }
   };
+  const fromReferences = params.get('reference') === 'true';
   const statusOptions: SegmentedOption<string>[] = STATUSES.map((status) => ({
     value: status,
     label: t(`changes.status.${status}` as 'changes.status.pending'),
@@ -336,12 +341,19 @@ export function ChangesPage() {
             onChange={(event) => setSearch(event.target.value)}
           />
         </label>
+        <FilterChip
+          label={t('changes.fromReferences')}
+          pressed={fromReferences}
+          onClick={
+            offline ? undefined : () => setParam('reference', fromReferences ? null : 'true')
+          }
+        />
       </div>
       {items.length === 0 ? (
         <EmptyState
           title={t('changes.title')}
           body={
-            (params.get('status') ?? 'pending') === 'pending'
+            (params.get('status') ?? 'pending') === 'pending' && !fromReferences
               ? t('changes.emptyPending')
               : t('changes.emptyOther')
           }
@@ -411,6 +423,7 @@ export function ChangesPage() {
                           newValue={item.new_value}
                           layout="inline"
                         />
+                        <ReferenceBadge item={item} />
                       </td>
                       <td>{item.detected_at ? formatDate(item.detected_at) : '—'}</td>
                       <td>
@@ -458,6 +471,7 @@ export function ChangesPage() {
                 {t(`changes.field.${item.field as FieldName}` as 'changes.field.rbcar_name')}
               </p>
               <ValueDiff oldValue={item.old_value} newValue={item.new_value} layout="stacked" />
+              <ReferenceBadge item={item} />
               <div className={styles.cardActions}>
                 <RowActions
                   item={item}
@@ -552,6 +566,17 @@ function RowActions({
   );
 }
 
+/** "Both references agree" (F13-i G4): the two reference snapshots back the new value. */
+function ReferenceBadge({ item }: { item: AdminChange }) {
+  const { t } = useTranslation('admin');
+  if (!item.reference) return null;
+  return (
+    <p className={styles.reference}>
+      <Badge tone="success">{t('changes.referenceBadge')}</Badge>
+    </p>
+  );
+}
+
 function ChangeDetail({ item }: { item: AdminChange }) {
   return (
     <div>
@@ -565,6 +590,7 @@ function ChangeDetail({ item }: { item: AdminChange }) {
         newValue={item.new_value}
         layout={LONG_FIELDS.includes(item.field) ? 'side' : 'stacked'}
       />
+      <ReferenceBadge item={item} />
     </div>
   );
 }

@@ -183,14 +183,18 @@ class TestInserts:
         assert result['gallery'] == {'cards': 3, 'unparsed': 0, 'unparsed_ids': [],
                                      'set_codes': ['OGN', 'OGS']}
         assert result['placeholder_sets'] == []
-        # `warnings_*` (F13-i G2) are additive keys; tests/test_riot_sync_checks.py
+        # `warnings_*` (F13-i G2) and `reference*` (F13-i G4) are additive keys;
+        # tests/test_riot_sync_checks.py, tests/test_riot_sync_reference.py
+        counters = {'held_by_reference', 'reference_proposed', 'reference_checked',
+                    'reference_skipped', 'reference_error'}
         assert set(result) == {'trigger', 'today', 'gallery', 'placeholder_sets', 'sets',
-                               'locked', 'warnings_total', 'warnings_error'}
+                               'locked', 'warnings_total', 'warnings_error',
+                               'reference'} | counters
         assert result['locked'] == 0
         ogn = next(s for s in result['sets'] if s['set_id'] == 'OGN')
         assert set(ogn) == {'set_id', 'window', 'inserted', 'applied', 'proposed',
                             'unchanged', 'locked', 'missing_from_gallery', 'images', 'error',
-                            'warnings', 'warnings_total', 'warnings_error'}
+                            'warnings', 'warnings_total', 'warnings_error'} | counters
         assert ogn['locked'] == 0
 
     def test_missing_sets_become_placeholders(self, app, network, gallery):

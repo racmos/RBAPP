@@ -259,6 +259,64 @@ describe('RiotPage (F13-f S9)', () => {
     expect(within(dialog).queryByText(/OGN: .* warning/)).toBeNull();
   });
 
+  it('the job detail shows the reference cross-check (F13-i G4)', async () => {
+    const recent = {
+      id: 9,
+      kind: 'riot_sync',
+      status: 'success',
+      requested_by: 'root',
+      requested_at: null,
+      started_at: null,
+      finished_at: '2030-01-01T12:00:00',
+      message: null,
+    };
+    const results: Record<string, unknown>[] = [
+      { reference: 'ok', held_by_reference: 2, reference_proposed: 5, reference_error: 1 },
+      { reference: 'stale', held_by_reference: 0, reference_proposed: 0, reference_error: 0 },
+      { reference: 'none', held_by_reference: 0, reference_proposed: 0, reference_error: 0 },
+    ];
+    let round = 0;
+    server.use(
+      http.get(`${API}/auth/session`, () => adminSession()),
+      http.get(`${API}/admin/overview`, () => ok(OVERVIEW)),
+      http.get(`${API}/admin/sets`, () => ok(SETS)),
+      http.get(`${API}/admin/jobs`, () => ok({ items: [recent] })),
+      http.get(`${API}/admin/jobs/9`, () =>
+        ok({
+          ...recent,
+          params: { trigger: 'manual' },
+          result: { trigger: 'manual', sets: [], locked: 0, ...results[round] },
+        }),
+      ),
+    );
+    const { queryClient } = await renderApp({ path: '/admin/riot', width: 1280 });
+    await userEvent.click((await screen.findAllByRole('button', { name: /Manual/ }))[0]);
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText('Reference check: 2 held, 5 proposed, 1 failed check'),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole('link', { name: 'Review the reference changes' }),
+    ).toHaveAttribute('href', '/riftbound/app/admin/riot/changes?reference=true');
+    expect(await axe(dialog)).toHaveNoViolations();
+
+    round = 1;
+    await queryClient.invalidateQueries({ queryKey: ['admin', 'jobs', 9] });
+    expect(
+      await within(dialog).findByText(
+        'Reference check skipped: a reference snapshot is older than 30 days.',
+      ),
+    ).toBeVisible();
+    round = 2;
+    await queryClient.invalidateQueries({ queryKey: ['admin', 'jobs', 9] });
+    expect(
+      await within(dialog).findByText(
+        'Reference check skipped: a reference snapshot is missing or unreadable.',
+      ),
+    ).toBeVisible();
+    expect(within(dialog).queryByRole('link', { name: 'Review the reference changes' })).toBeNull();
+  });
+
   it('the job detail of an older run has no locked or warnings lines', async () => {
     const recent = {
       id: 10,
@@ -292,6 +350,7 @@ describe('RiotPage (F13-f S9)', () => {
     expect(within(dialog).getByText(/RAD: 1 new/)).toBeVisible();
     expect(within(dialog).queryByText(/locked/)).toBeNull();
     expect(within(dialog).queryByText(/warning/)).toBeNull();
+    expect(within(dialog).queryByText(/Reference check/)).toBeNull();
   });
 
   it('the job detail of a run that skipped one card without an id', async () => {

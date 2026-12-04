@@ -4,7 +4,13 @@ Approving writes the proposed value onto the card (`riot_sync` itself never
 writes outside its own run); rejecting only flips the row. A change applies
 only when the card still holds the value seen at detection time (numbers as
 ints, NULL and empty text as equal — the S5 comparison of F13-c).
+
+Each item says whether both reference snapshots agree with its `new_value` (`reference`,
+F13-i G4), computed on read with the sync's comparison (`card_reference_check`): no column
+stores it, so a reference proposal and a Riot value the references back look the same.
 """
+import logging
+
 import os
 
 from sqlalchemy import func, or_, select
@@ -14,11 +20,16 @@ from app.models.card import RbCard
 from app.models.card_change import RbCardChange as Change, STATUSES, SYNCED_FIELDS
 from app.models.user import User
 from app.services import audit as audit_service
+from app.services import card_reference, card_reference_check
 from app.services.card_images import card_image_path
 from app.services.riot_scraper import _download_image, _get_session
 from app.utils import clock
 
 NUMERIC_FIELDS = ('rbcar_energy', 'rbcar_power', 'rbcar_might')
+
+logger = logging.getLogger(__name__)
+
+_LOAD = object()
 
 __all__ = ['NUMERIC_FIELDS', 'Change', 'change_item', 'matches',
            'apply_change', 'reject_change', 'record_overrides', 'pending_counts',
@@ -50,12 +61,36 @@ def _coerce(field: str, value: str | None):
     return value
 
 
+def current_references():
+    """The two snapshots as the sync would use them now (`References`), or None when one is
+    missing, unreadable or stale (F13-i G4). Never raises."""
+    try:
+        status, refs = card_reference.load_references()
+    except Exception:  # noqa: BLE001  (a flag must never break the review)
+        logger.exception('Reference snapshots could not be read')
+        return None
+    return refs if status == 'ok' else None
+
+
+def is_reference(row: Change, refs) -> bool:
+    """Whether both snapshots agree with the row's `new_value` (a compared field only)."""
+    name = card_reference_check.FIELD_OF_COLUMN.get(row.rbchg_field)
+    if refs is None or name is None:
+        return False
+    lookup = refs.lookup(row.rbchg_rbset_id, row.rbchg_rbcar_id)
+    return (lookup.status == 'both' and name in lookup.values
+            and card_reference_check.same(name, row.rbchg_new_value, lookup.values[name]))
+
+
 def change_item(row: Change, card_name=None, image=None, image_url=None,
-                decided_by=None) -> dict:
+                decided_by=None, refs=_LOAD) -> dict:
     """The S3 item, with the card name and image of today.
 
     `list_changes` passes the joined columns so one page costs no extra
-    queries; single-item reads load them lazily instead."""
+    queries; single-item reads load them lazily instead. `refs`: the snapshots
+    for the `reference` flag (read from the files when not given)."""
+    if refs is _LOAD:
+        refs = current_references()
     if card_name is None and image is None:
         card = RbCard.query.filter_by(rbcar_rbset_id=row.rbchg_rbset_id,
                                       rbcar_id=row.rbchg_rbcar_id).one_or_none()
@@ -74,7 +109,7 @@ def change_item(row: Change, card_name=None, image=None, image_url=None,
             'detected_at': row.rbchg_detected_at.isoformat() if row.rbchg_detected_at else None,
             'job_id': row.rbchg_job_id,
             'decided_at': row.rbchg_decided_at.isoformat() if row.rbchg_decided_at else None,
-            'decided_by': decided_by}
+            'decided_by': decided_by, 'reference': is_reference(row, refs)}
 
 
 def pending_counts() -> dict:
@@ -89,9 +124,14 @@ def pending_counts() -> dict:
     return counts
 
 
-def list_changes(status=None, set_id=None, field=None, q=None, page=1, per_page=50):
-    """Filtered changes, newest first; returns `(items, total)`, two queries."""
+def list_changes(status=None, set_id=None, field=None, q=None, page=1, per_page=50,
+                 reference=None):
+    """Filtered changes, newest first; returns `(items, total)`, two queries.
+
+    `reference` True / False keeps only the rows both snapshots agree with / the others
+    (F13-i G4): computed on read, so the matching rows are read in one query and paged here."""
     from sqlalchemy import func, or_
+    refs = current_references()
     query = Change.query
     if status is not None:
         query = query.filter(Change.rbchg_status == status)
@@ -108,16 +148,26 @@ def list_changes(status=None, set_id=None, field=None, q=None, page=1, per_page=
                       .correlate(Change).exists())
         query = query.filter(or_(
             func.lower(Change.rbchg_rbcar_id) == q.lower(), name_match))
-    total = db.session.scalar(
-        select(func.count()).select_from(query.order_by(None).subquery())) or 0
+    if reference:
+        if refs is None:
+            return [], 0
+        query = query.filter(Change.rbchg_field.in_(list(card_reference_check.FIELD_OF_COLUMN)))
     rows = (query.with_entities(Change, RbCard.rbcar_name, RbCard.image,
                                 RbCard.image_url, User.username)
             .outerjoin(RbCard, (RbCard.rbcar_rbset_id == Change.rbchg_rbset_id)
                        & (RbCard.rbcar_id == Change.rbchg_rbcar_id))
             .outerjoin(User, User.id == Change.rbchg_decided_by)
-            .order_by(Change.rbchg_detected_at.desc(), Change.rbchg_id.desc())
-            .offset((page - 1) * per_page).limit(per_page).all())
-    return [change_item(row, name, image, image_url, username)
+            .order_by(Change.rbchg_detected_at.desc(), Change.rbchg_id.desc()))
+    start = (page - 1) * per_page
+    if reference is None:
+        total = db.session.scalar(
+            select(func.count()).select_from(query.order_by(None).subquery())) or 0
+        rows = rows.offset(start).limit(per_page).all()
+    else:
+        rows = [found for found in rows.all() if is_reference(found[0], refs) is reference]
+        total = len(rows)
+        rows = rows[start:start + per_page]
+    return [change_item(row, name, image, image_url, username, refs)
             for row, name, image, image_url, username in rows], total
 
 

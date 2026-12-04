@@ -501,6 +501,19 @@ is the only scroll (no box inside the page) and the header sticks below the topb
 selected the bulk bar sticks to the bottom of the viewport (opaque, above the header). "Per
 page" picks 50 / 100 / 200 rows (`per_page` in the URL, 50 is not written; a change goes back
 to page 1).
+Reference proposals (F13-i G4): a row whose `reference` is true (both reference snapshots agree
+with its new value, `docs/api.md` → `GET /admin/riot/changes`) shows a success badge "Both
+references agree" under its change (table row, phone card and the detail panel). A "From
+references" chip (`FilterChip`, `aria-pressed`) after the toolbar fields writes `reference=true`
+in the URL and the request (a change goes back to page 1; pressed again it removes it), so
+"Select the pending ones on this page" + "Approve selected" approves that batch (with 200 per
+page). With the chip on, an empty list says "No changes match these filters.". The job detail on
+`/admin/riot` (`JobStatus`) adds "Reference check: N held, M proposed" (", K failed checks" when
+`reference_error` > 0) with "Review the reference changes" (`/admin/riot/changes?reference=true`)
+when something was proposed, or "Reference check skipped: a reference snapshot is older than 30
+days." / "... is missing or unreadable." (`result.reference` `stale` / `none`); a result without
+`reference` (older runs) shows nothing. Tests `src/admin/ChangesReference.test.tsx`,
+`src/admin/RiotPage.test.tsx`.
 
 **Riot card checks (F13-i G2).** `/admin/riot` (`src/admin/RiotPage.tsx`) ends with a "Card
 checks" section (`src/admin/RiotChecks.tsx::CardChecks`) over `GET /admin/riot/checks`: a "Rule"

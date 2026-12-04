@@ -60,6 +60,10 @@ def cards_snapshot():
                    c.rbcar_might, c.rbcar_rarity) for c in RbCard.query.all())
 
 
+REFERENCE_KEYS = ('held_by_reference', 'reference_proposed', 'reference_checked',
+                  'reference_skipped', 'reference_error')
+
+
 class TestWarnings:
     def test_a_radiance_like_set_gets_its_warnings(self, app, network, monkeypatch):
         make_set('RDN', ACTIVE_RELEASE)
@@ -85,12 +89,14 @@ class TestWarnings:
         make_set('RDN', ACTIVE_RELEASE)
         use_gallery(monkeypatch, RADIANCE[:2])
         result = run(set_codes=['RDN'])
+        # the `reference*` keys (F13-i G4) are additive too: tests/test_riot_sync_reference.py
         assert set(result) == {'trigger', 'today', 'gallery', 'placeholder_sets', 'sets',
-                               'locked', 'warnings_total', 'warnings_error'}
+                               'locked', 'warnings_total', 'warnings_error', 'reference',
+                               *REFERENCE_KEYS}
         assert set(summary(result, 'RDN')) == {
             'set_id', 'window', 'inserted', 'applied', 'proposed', 'unchanged', 'locked',
             'missing_from_gallery', 'images', 'error', 'warnings', 'warnings_total',
-            'warnings_error'}
+            'warnings_error', *REFERENCE_KEYS}
         assert summary(result, 'RDN')['warnings'] == []
         assert result['warnings_total'] == 0
 

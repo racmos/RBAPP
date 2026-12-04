@@ -1856,6 +1856,32 @@ files of both roots that no row names; see `docs/knowledge/ops-runbook.md` → "
   has neither). The checks only report: they never change a card, never fail a set or the job,
   and a set that failed (`error`) has `warnings: []`. The rules are listed under
   `GET /admin/riot/checks`.
+  Reference cross-check (F13-i G4, owner decisions 2026-12-02/04, `riot_sync._reference_lookup`,
+  `_held_fields`, `_propose_reference`; comparison in `app/services/card_reference_check.py`):
+  the sync reads the two reference snapshots (`REFERENCE_DIR`, files only, never the sites) and
+  checks a card only when **both** load, **neither is stale** (> 30 days at the run's time),
+  **both carry the card** and **agree on the field** after normalising (numeric fields: None,
+  `''`, `0`, `'0'` are 0; domain: set of words, order and case ignored, `Colorless` = empty;
+  type: set of words; rarity: exact text, empty = None; names are never compared). Fields:
+  type, domain, energy, power, might, rarity. Copies (`*X` sets, PLAT) are never checked.
+  **Hold**: for a stored card, a differing gallery field (after the G1 locks, which still win and
+  count `locked`) whose value contradicts the agreed reference value is dropped from the diff:
+  neither applied (also in `pre_release` / `post_release`) nor proposed; counted
+  `held_by_reference`. **Propose**: after the card's applies (and right after an insert: a new
+  card is inserted as the gallery says), each field whose stored value differs from the agreed
+  reference value gets one `pending` change with `new_value` = the reference value as the dotgg
+  snapshot spells it (`old_value` = stored): a pending row of that field holding another value is
+  refreshed to it (`detected_at`, `job_id`), one already holding it (normalised) is left alone,
+  and nothing is written when that value is locked (a `rejected` row with it newer than the
+  field's latest `approved` row: the owner said no). Reference proposals are never applied by the
+  sync, in any window; approve/reject them like any change. Each set gains, and the `result`
+  totals: `held_by_reference`, `reference_proposed` (rows created or set to the reference value),
+  `reference_checked` (cards both snapshots carry), `reference_skipped` (cards missing from one
+  or both, plus cards whose snapshots disagree on a field, which is then not checked),
+  `reference_error` (a failing check: logged, the card synced as without references; a failing
+  proposal is rolled back alone); the `result` gains `reference`: `ok`, `none` (a snapshot
+  missing or unreadable) or `stale`. With `none` / `stale` the sync is the one of before G4 and
+  every counter is 0 (additive keys; a scheduled run with nothing due has none of them).
 - `GET /admin/jobs` with `kind`, `status`, `limit` (1-100, default 20), newest first →
   `items[]` of `{id, kind, status, requested_by (username|null), requested_at,
   started_at, finished_at, message}`. `GET /admin/jobs/<id>` adds `params` and `result`;
@@ -1865,8 +1891,17 @@ files of both roots that no row names; see `docs/knowledge/ops-runbook.md` → "
   `per_page` 50, 100 or 200 (default 50; any other value → 400 `validation_error`) →
   `items[]` of `{id, set_id, card_id, card_name, image_src, field,
   old_value, new_value, status, detected_at, job_id, decided_at, decided_by
-  (username|null)}`, newest first; `meta = {page, per_page, total, pages,
+  (username|null), reference}`, newest first; `meta = {page, per_page, total, pages,
   counts: {pending, approved, rejected, obsolete}}` (global counts).
+  `reference` (F13-i G4, additive, computed on read, no column): `true` when both reference
+  snapshots, as the sync would use them now (both readable, neither stale), carry the card and
+  agree with the row's `new_value` on a compared field (type, domain, energy, power, might,
+  rarity; normalised like the sync); else `false` (also on every row while a snapshot is missing
+  or stale). The approve and reject answers carry it too. `reference=true|false` filters on it
+  (any other value → 400 `validation_error`; combined with the other filters; `total` / `pages`
+  count the filtered rows; read in one query and paged after the flag is computed). With
+  `reference=true` while a snapshot is missing or stale the list is empty. Selecting the page and
+  `POST .../bulk` therefore approves a whole reference batch (bulk takes the ids it is given).
   `obsolete` (S17): a pending proposal the sync rules no longer produce, set by
   `flask riot recheck-pending` (`decided_by` null); it is final, like approved and rejected.
 - `GET /admin/riot/checks` (F13-i G2, `api_admin.list_card_checks`, read only) with `rule` (one
