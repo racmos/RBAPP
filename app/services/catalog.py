@@ -130,7 +130,8 @@ def all_types(text):
 
 
 def filter_types(text):
-    """The types a card is listed under by the `GET /cards` type filter and facets.
+    """The types a card is listed under by the `GET /cards` type filter and facets and the
+    `GET /collection` (and export) type filter (2026-12-04).
 
     The one place of this choice (2026-12-02, not decided by the owner): a card with two
     base types is listed under EACH of them ("Unit Gear" under Unit and under Gear). To
