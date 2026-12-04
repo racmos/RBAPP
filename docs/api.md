@@ -311,13 +311,17 @@ substring, card id, key `SET-ID` or tag), repeated `set`, `domain`, `type`, `rar
 (`number` default; nulls last in both directions; ties by catalog order, non-foil first),
 `dir=asc|desc`, `page`, `per_page` 25-200 (default 50). Card filters (`q`, `set`, `domain`,
 `type`, `rarity`) drop groups; `type` and `domain` match base values as in `GET /cards`
-(`type=Unit` keeps "Champion Unit", `domain=Body` keeps "Body Chaos"); line filters (`foil`, `selling`, `condition`, `language`,
+(`type=Unit` keeps "Champion Unit", `domain=Body` keeps "Body Chaos"); a card with two base
+types ("Unit Gear") matches `type` for EACH of them, through the same rule as `GET /cards`
+(`catalog.filter_types`, 2026-12-04): `type=Unit` and `type=Gear` both keep it, and with both
+it is still one group, counted once in `total_groups`, `totals` and every facet; line filters (`foil`, `selling`, `condition`, `language`,
 `has_purchase`) drop lines, and a group lists and adds up only its matching lines.
 `data.items` are `CollectionGroup`s; `meta` is `{page, per_page, total_groups, pages,
 totals, facets, price_as_of, playset_size}`. `totals` cover every matching line, not only
 the page: `{lines, qty, unique (distinct printings), value, cost (null without purchase
 prices), pl (null without any), selling_value, foil_pct}`. `facets` are disjunctive group
-counts for `set`, `rarity`, `condition`, `language` and `foil` (`{foil, nonfoil}`).
+counts for `set`, `rarity`, `condition`, `language` and `foil` (`{foil, nonfoil}`); there is
+no `type` facet (the Type chips of the screen come from `GET /meta/game` `types`, without counts).
 Money is rounded half up to 2 decimals, `pl_pct` to 1. At most 10 SQL statements whatever
 the size of the collection (10 since F16-b: one batched query for the line locations). Other
 users' lines never appear.
@@ -339,7 +343,7 @@ GET /riftbound/api/v1/collection?sort=value&dir=desc&per_page=25
 `app/api/v1/collection.py` (`api_v1.export_collection`, U, F3-d): the collection as a CSV download.
 Query: every `GET /collection` filter (`q`, `set`, `domain`, `type`, `rarity`, `condition`,
 `language`, `foil`, `selling`, `has_purchase`; `sort`, `dir`, `page` and `per_page` are accepted and
-ignored), `format=rbapp|cardmarket` (default `rbapp`; anything else -> 400 `validation_error`) and
+ignored; `type` lists a two-type card under each of its types, as the list does), `format=rbapp|cardmarket` (default `rbapp`; anything else -> 400 `validation_error`) and
 `only_selling=true|false` (default false, forced true for `cardmarket`). The answer is
 `text/csv; charset=utf-8`, starts with a UTF-8 BOM, is streamed one row at a time (the filtered
 lines are held in memory to order them) and carries `Content-Disposition: attachment` and

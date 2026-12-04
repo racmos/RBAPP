@@ -6,7 +6,9 @@ so the number of SQL statements does not depend on the size of the collection.
 
 Filters on a line (foil, selling, condition, language, purchase price) drop lines;
 filters on a card (text, set, domain, type, rarity) drop groups. A group lists, and
-adds up, only the lines that match.
+adds up, only the lines that match. The type filter lists a card under each type of
+`catalog.filter_types`, as `GET /cards` does ("Unit Gear" under Unit and under Gear; it is
+still one group, counted once in the totals and facets).
 
 Each line also knows its storage locations (F16-b): one batched query loads every copy the
 user keeps in a location, in the user's location order; the `location` filter (codes,
@@ -108,7 +110,7 @@ def _failed(query, line: _Line) -> frozenset[str]:
         failed.add('set')
     if query.rarity and parsed['rarity_lower'] not in {r.casefold() for r in query.rarity}:
         failed.add('rarity')
-    if query.type and parsed['type_lower'] not in {t.casefold() for t in query.type}:
+    if query.type and not {t.casefold() for t in query.type} & parsed['types_lower']:
         failed.add('type')
     if query.domain and not {d.casefold() for d in query.domain} & parsed['domains_lower']:
         failed.add('domain')

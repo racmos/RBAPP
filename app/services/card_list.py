@@ -26,11 +26,11 @@ def _price_as_of() -> str | None:
 def parse_card(card: RbCard, set_rank: dict[str, int]) -> dict:
     """A card as the filters and facets see it: `type`/`supertypes` and `domains` are base
     values ("Champion Unit" is type Unit and supertype Champion, "Body Chaos" is Body and
-    Chaos, a bare "Token" has supertype Token and no type). `type` is the primary type (the
-    collection filters read it); the `GET /cards` type filter and facets read `types`, the
-    types the card is listed under (`catalog.filter_types`: "Unit Gear" under both)."""
+    Chaos, a bare "Token" has supertype Token and no type). The type filters of `GET /cards`
+    and `GET /collection` and the `GET /cards` type facet read `types`, the types the card is
+    listed under (`catalog.filter_types`: "Unit Gear" under both)."""
     parsed_type, _ = catalog.parse_type(card.rbcar_type)
-    facet_type, supertypes = catalog.type_facets(card.rbcar_type)
+    _, supertypes = catalog.type_facets(card.rbcar_type)
     listed_types = catalog.filter_types(card.rbcar_type)
     domains = catalog.parse_domains(card.rbcar_domain)
     tags = catalog.parse_tags(card.rbcar_tags)
@@ -39,8 +39,6 @@ def parse_card(card: RbCard, set_rank: dict[str, int]) -> dict:
         'set_id_lower': (card.rbcar_rbset_id or '').casefold(),
         'name_lower': (card.rbcar_name or '').casefold(),
         'ability_lower': (card.rbcar_ability or '').casefold(),
-        'type': facet_type,
-        'type_lower': (facet_type or '').casefold(),
         'types': listed_types,
         'types_lower': {t.casefold() for t in listed_types},
         'supertypes': supertypes,
