@@ -1,6 +1,6 @@
 # F13-i — Card data guard (design, for owner decision)
 
-Status: design, DECIDED 2026-12-02 (answers below) · Owner request 2026-12-02 · Evidence: `docs/knowledge/card-audit-2026-12-02.md`
+Status: G1 lock, G2 sanity checks and G3 reference snapshots DEPLOYED (2026-12-03/04); G4 cross-check in progress; G5 copies offer later. Decisions 2026-12-02 (answers below) · Owner request 2026-12-02 · Evidence: `docs/knowledge/card-audit-2026-12-02.md`
 
 ## Problem
 

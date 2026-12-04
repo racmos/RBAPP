@@ -276,3 +276,20 @@ errors with no web data. They miss errors at the edge of a block or next to anot
   proposal 1 exists, so the next sync does not undo them. Without it, reject each
   resulting proposal on the monthly run.
 - Optionally report the RAD and VEN errors to Riot: the gallery itself is wrong.
+
+## Follow-up (2026-12-04)
+
+Done in the real database after the owner's decisions, each with a backup and a CSV of the rows before
+(`~/backups/rbapp/riftbound_pre_fix_*`), one audit row per value and one `rejected` change row so the sync does
+not bring Riot's value back:
+
+- RAD-106 domain Body -> Chaos; 70 values on 53 Radiance cards (49 base + 4 promo copies).
+- 7 Vendetta rarity values (VEN-053, 094, 116, 102, 127, 058 and the copy VENX-58).
+- VEN-058 and VENX-58 type -> `Unit Gear` (two-type cards, shipped in the app on 2026-12-03).
+- 4 tokens (VEN-t05, SFD-t01, SFD-t02, RAD-t02): type, domain `Colorless`, rarity, might.
+
+Still open: 11 tokens and promo runes with empty type/domain that the two references do not cover (RAD-t04,
+RAD-t06, RADX-t02t05, UNLX-r02b/c, VEN-t01, VEN-t03, VEN-t06, VENX-r05b/c, VENX-t05t06).
+
+Hardening: proposals 1 (lock), 2 (sanity checks), 6 (gallery URL) and the reference snapshots are deployed; the
+cross-check of the sync against the references (proposal 3's idea, `flask cards audit`) is PR 4 of the card guard.
