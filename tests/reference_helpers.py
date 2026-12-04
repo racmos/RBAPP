@@ -90,3 +90,24 @@ def piltover_routes(pages=2, robots=PILTOVER_ROBOTS_TEXT):
         routes[piltover_url(page)] = FakeResponse(
             200, piltover_page(page, pages, has_next=page < pages))
     return routes
+
+
+# --- reference snapshots for the cross-check (F13-i G4) ---------------------------------
+
+def ref_card(set_id, card_id, **values):
+    """One snapshot record in our vocabulary (`card_reference_sources` record shape)."""
+    record = {'set': set_id, 'id': card_id, 'name': f'Card {set_id}-{card_id}', 'type': 'Unit',
+              'domain': 'Fury', 'energy': 2, 'power': 0, 'might': 3, 'rarity': 'Common'}
+    record.update(values)
+    return record
+
+
+def write_reference(root, name, cards, when):
+    """Write the snapshot `name` (`dotgg` / `piltover`) with `cards`, fetched at `when`."""
+    from collections import Counter
+
+    from app.services import card_reference as ref
+    from app.services import card_reference_sources as src
+    cards = list(cards)
+    return ref.write_snapshot(name, src.Parsed(cards, len(cards), Counter()), root=root,
+                              now=when)

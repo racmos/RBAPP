@@ -15,6 +15,14 @@ gallery value an admin rejected (in the review, or by editing the card, which
 rejects the replaced value) is neither applied nor proposed in any window; see
 `_locked_fields`.
 
+The gallery is cross-checked against two reference snapshots (F13-i G4, owner decisions
+2026-12-02/04; `card_reference_check`), read from their files only (never the sites), and
+only when both load and neither is stale: a gallery value that contradicts the value both
+references agree on is held (neither applied nor proposed, in any window), and a stored value
+that differs from it gets one pending change with the reference value (never applied here),
+also right after a card is inserted. See `_reference_lookup`, `_held_fields`,
+`_propose_reference`. The check never fails a sync.
+
 Bans are never written here (D-F2-2, D-F13-10): they live in `rbcardbans`
 (`flask bans`); the legacy `rbcar_banned` column was dropped in F11-f.
 """
@@ -34,7 +42,7 @@ from app.models.card import RbCard
 from app.models.card_change import RbCardChange, SYNCED_FIELDS
 from app.models.set import RbSet
 from app.services import audit as audit_service
-from app.services import card_sanity
+from app.services import card_reference, card_reference_check, card_sanity
 from app.services.card_images import card_image_path
 from app.services.riot_scraper import (
     _download_image,
@@ -242,6 +250,7 @@ def sync(set_codes: list[str] | None = None, trigger: str = 'manual',
     for card in gallery['cards']:
         by_set.setdefault(card['rbcar_rbset_id'], []).append(card)
 
+    reference, refs, reference_error = _load_references(moment)
     session = _get_session()
     result = {'trigger': trigger, 'today': today.isoformat(),
               'gallery': {'cards': len(gallery['cards']),
@@ -251,32 +260,58 @@ def sync(set_codes: list[str] | None = None, trigger: str = 'manual',
               'placeholder_sets': [], 'sets': [], 'locked': 0}
     for set_id in wanted:
         summary, created = _sync_set(set_id, by_set.get(set_id, []), today, session,
-                                     trigger, job_id, moment)
+                                     trigger, job_id, moment, refs)
         if created:
             result['placeholder_sets'].append(set_id)
         result['sets'].append(summary)
     result['locked'] = sum(summary['locked'] for summary in result['sets'])
     result['warnings_total'] = sum(summary['warnings_total'] for summary in result['sets'])
     result['warnings_error'] = sum(summary['warnings_error'] for summary in result['sets'])
+    result['reference'] = reference
+    for key in REFERENCE_COUNTERS:
+        result[key] = sum(summary[key] for summary in result['sets'])
+    result['reference_error'] += reference_error
     db.session.commit()
     return result
+
+
+# Counters of the reference cross-check (F13-i G4), per set and in total:
+# held_by_reference: gallery fields held; reference_proposed: pending rows created or set to
+# the reference value; reference_checked: cards both snapshots carry; reference_skipped: cards
+# missing from one or both, plus cards whose snapshots disagree on a field (that field is not
+# checked); reference_error: checks that failed (the card is synced as without references).
+REFERENCE_COUNTERS = ('held_by_reference', 'reference_proposed', 'reference_checked',
+                      'reference_skipped', 'reference_error')
 
 
 def _empty_summary(set_id: str, window: str) -> dict:
     return {'set_id': set_id, 'window': window, 'inserted': 0, 'applied': 0,
             'proposed': 0, 'unchanged': 0, 'locked': 0, 'missing_from_gallery': 0,
             'images': {'downloaded': 0, 'existing': 0, 'failed': 0}, 'error': None,
-            'warnings': [], 'warnings_total': 0, 'warnings_error': 0}
+            'warnings': [], 'warnings_total': 0, 'warnings_error': 0,
+            **{key: 0 for key in REFERENCE_COUNTERS}}
+
+
+def _load_references(moment: datetime):
+    """`(status, References | None, errors)`: the snapshots the run checks against (F13-i G4).
+    `ok` only when both load and neither is stale at `moment`; never raises."""
+    try:
+        status, refs = card_reference.load_references(now=moment)
+    except Exception:  # noqa: BLE001  (the references must never fail the sync)
+        logger.exception('Reference snapshots could not be read')
+        return 'none', None, 1
+    return status, refs, 0
 
 
 def _sync_set(set_id: str, cards: list[dict], today: date, session,
-              trigger: str, job_id: int | None, moment: datetime) -> tuple[dict, bool]:
+              trigger: str, job_id: int | None, moment: datetime,
+              refs=None) -> tuple[dict, bool]:
     """Sync one set inside a savepoint; a failure rolls back only this set."""
     summary = _empty_summary(set_id, 'monthly')
     try:
         with db.session.begin_nested():
             created = _process_set(set_id, cards, today, session, summary,
-                                   job_id, moment)
+                                   job_id, moment, refs)
     except Exception as error:  # noqa: BLE001  (one set must not kill the run)
         logger.exception('Riot sync failed for set %s', set_id)
         summary['error'] = _error_message(error)
@@ -338,8 +373,11 @@ def _attach_warnings(set_id: str, summary: dict) -> None:
     summary['warnings_error'] += failed
 
 
-def _process_set(set_id, cards, today, session, summary, job_id, moment) -> bool:
-    """Process one set; returns True when a placeholder set was created."""
+def _process_set(set_id, cards, today, session, summary, job_id, moment,
+                 refs=None) -> bool:
+    """Process one set; returns True when a placeholder set was created.
+
+    `refs` (F13-i G4): the reference snapshots, or None for no cross-check."""
     created = False
     rs = RbSet.query.get(set_id)
     # The S15 rarity rule uses the card count the owner set; a count this run
@@ -379,12 +417,21 @@ def _process_set(set_id, cards, today, session, summary, job_id, moment) -> bool
             _fetch_image(session, card.image, card.image_url, set_id, summary)
             summary['inserted'] += 1
             inserted_ids.append(card_id)
+            lookup = _reference_lookup(set_id, card_id, refs, summary)
+            if lookup is not None:
+                _propose_reference(card, lookup, summary, job_id, moment)
             continue
         diff = _diff(card, parsed, ncard)
         locked = _locked_fields(card, diff)
         if locked:
             summary['locked'] += len(locked)
             diff = {field: pair for field, pair in diff.items() if field not in locked}
+        lookup = _reference_lookup(set_id, card_id, refs, summary)
+        if lookup is not None:
+            held = _held_fields(diff, lookup, summary)
+            if held:
+                summary['held_by_reference'] += len(held)
+                diff = {field: pair for field, pair in diff.items() if field not in held}
         if not diff:
             summary['unchanged'] += 1
         elif window in ACTIVE_WINDOWS:
@@ -392,6 +439,8 @@ def _process_set(set_id, cards, today, session, summary, job_id, moment) -> bool
             summary['applied'] += 1
         else:
             summary['proposed'] += _propose(card, diff, job_id, moment)
+        if lookup is not None:
+            _propose_reference(card, lookup, summary, job_id, moment)
         # Pending changes keep the stored values; the gallery fills only what
         # the card lacks, so a proposed card still gets a file on disk.
         _fetch_image(session, card.image or parsed.get('image'),
@@ -445,14 +494,15 @@ def _diff(card: RbCard, parsed: dict, ncard: int | None = None) -> dict:
     return out
 
 
-def _locked_fields(card: RbCard, diff: dict) -> set:
+def _locked_fields(card: RbCard, diff: dict, same=None) -> set:
     """The fields of `diff` whose gallery value is locked (F13-i G1).
 
     A field is locked when a `rejected` row of this card and field, newer than its
     latest `approved` row (a newer approval ends the older locks), has the gallery
     value as `new_value`. Only `rejected` rows lock: `pending` and `obsolete` never
     do. Compared like `_propose` (text; numbers as numbers, so '3' is 3; NULL and
-    empty text equal). One query, only for a card with differences.
+    empty text equal), or with `same(field, text, value)` when given (the reference
+    proposals compare normalised, F13-i G4). One query, only for a card with differences.
     """
     if not diff:
         return set()
@@ -469,8 +519,9 @@ def _locked_fields(card: RbCard, diff: dict) -> set:
             rejected[field] = []
         else:
             rejected.setdefault(field, []).append(value)
+    same = same or _same_value
     return {field for field, values in rejected.items()
-            if any(_same_value(field, text, diff[field][1]) for text in values)}
+            if any(same(field, text, diff[field][1]) for text in values)}
 
 
 def _same_value(field: str, text: str | None, value) -> bool:
@@ -494,31 +545,120 @@ def _propose(card: RbCard, diff: dict, job_id: int | None, moment: datetime) -> 
     """Create or refresh one `pending` row per field (S5, D-F13-7)."""
     count = 0
     for field, (old, new) in diff.items():
-        existing = (RbCardChange.query
-                    .filter_by(rbchg_rbset_id=card.rbcar_rbset_id,
-                               rbchg_rbcar_id=card.rbcar_id,
-                               rbchg_field=field, rbchg_status='pending')
-                    .one_or_none())
-        if existing is not None:
-            existing.rbchg_new_value = _as_text(new)
-            existing.rbchg_detected_at = moment
-            existing.rbchg_job_id = job_id
+        if _propose_field(card, field, old, new, job_id, moment):
             count += 1
-            continue
+    return count
+
+
+def _propose_field(card: RbCard, field: str, old, new, job_id: int | None,
+                   moment: datetime, *, same_pending=None) -> bool:
+    """Create or refresh the one `pending` row of `field`; True when a row was written.
+
+    A pending row of the field is refreshed to `new`. No row when the latest `rejected` row of
+    the field has `new` as its value. With `same_pending(text, new)` (the reference proposals,
+    F13-i G4) a pending row that already holds the value is left as it is, and the rejected
+    rows are not read: the caller has left out the locked values (`reference_proposals`).
+    """
+    existing = (RbCardChange.query
+                .filter_by(rbchg_rbset_id=card.rbcar_rbset_id,
+                           rbchg_rbcar_id=card.rbcar_id,
+                           rbchg_field=field, rbchg_status='pending')
+                .one_or_none())
+    if existing is not None:
+        if same_pending is not None and same_pending(existing.rbchg_new_value, new):
+            return False
+        existing.rbchg_new_value = _as_text(new)
+        existing.rbchg_detected_at = moment
+        existing.rbchg_job_id = job_id
+        return True
+    if same_pending is None:
         latest_rejected = (RbCardChange.query
                            .filter_by(rbchg_rbset_id=card.rbcar_rbset_id,
                                       rbchg_rbcar_id=card.rbcar_id,
                                       rbchg_field=field, rbchg_status='rejected')
                            .order_by(RbCardChange.rbchg_id.desc()).first())
         if latest_rejected is not None and latest_rejected.rbchg_new_value == _as_text(new):
-            continue
-        db.session.add(RbCardChange(
-            rbchg_rbset_id=card.rbcar_rbset_id, rbchg_rbcar_id=card.rbcar_id,
-            rbchg_field=field, rbchg_old_value=_as_text(old),
-            rbchg_new_value=_as_text(new), rbchg_status='pending',
-            rbchg_job_id=job_id, rbchg_detected_at=moment))
-        count += 1
-    return count
+            return False
+    db.session.add(RbCardChange(
+        rbchg_rbset_id=card.rbcar_rbset_id, rbchg_rbcar_id=card.rbcar_id,
+        rbchg_field=field, rbchg_old_value=_as_text(old),
+        rbchg_new_value=_as_text(new), rbchg_status='pending',
+        rbchg_job_id=job_id, rbchg_detected_at=moment))
+    return True
+
+
+# --- reference cross-check (F13-i G4) -----------------------------------------------------
+
+def _reference_lookup(set_id: str, card_id: str, refs, summary: dict):
+    """The agreed reference values of a card (`card_reference_check.Lookup` with status
+    `both`), or None: no references, a copy (never compared), a card not in both snapshots
+    (counted skipped) or a failing lookup (counted as an error). Never raises."""
+    if refs is None or card_reference_check.is_copy(set_id):
+        return None
+    try:
+        lookup = refs.lookup(set_id, card_id)
+    except Exception:  # noqa: BLE001  (a check must never fail the sync)
+        logger.exception('Reference check failed for %s-%s', set_id, card_id)
+        summary['reference_error'] += 1
+        return None
+    if lookup.status != 'both':
+        summary['reference_skipped'] += 1
+        return None
+    summary['reference_checked'] += 1
+    if lookup.disagree:
+        summary['reference_skipped'] += 1
+    return lookup
+
+
+def _held_fields(diff: dict, lookup, summary: dict) -> set:
+    """The fields of `diff` whose gallery value contradicts the agreed reference value. Never
+    raises: a failure is logged, counted in `reference_error` and holds nothing."""
+    held = set()
+    try:
+        for column, (_, new) in diff.items():
+            name = card_reference_check.FIELD_OF_COLUMN.get(column)
+            if name in lookup.values and not card_reference_check.same(
+                    name, new, lookup.values[name]):
+                held.add(column)
+    except Exception:  # noqa: BLE001  (a check must never fail the sync)
+        logger.exception('Reference hold failed')
+        summary['reference_error'] += 1
+        return set()
+    return held
+
+
+def _same_reference(column: str, text, value) -> bool:
+    return card_reference_check.same(card_reference_check.FIELD_OF_COLUMN[column], text, value)
+
+
+def reference_proposals(card: RbCard, lookup) -> dict:
+    """`{column: [stored, reference]}` of the fields where the agreed reference value differs
+    from the stored one (normalised) and is not locked (a `rejected` row of that value newer
+    than the field's latest approval: the owner already said no, G1). Read only."""
+    wanted = {}
+    for name, value in lookup.values.items():
+        column = card_reference_check.COLUMNS[name]
+        stored = getattr(card, column)
+        if not card_reference_check.same(name, stored, value):
+            wanted[column] = [stored, value]
+    locked = _locked_fields(card, wanted, same=_same_reference)
+    return {column: pair for column, pair in wanted.items() if column not in locked}
+
+
+def _propose_reference(card: RbCard, lookup, summary: dict, job_id, moment) -> None:
+    """One pending change per field with the reference value (never applied here), inside its
+    own savepoint: a failure is logged, counted in `reference_error` and rolled back alone."""
+    try:
+        with db.session.begin_nested():
+            for column, (stored, value) in reference_proposals(card, lookup).items():
+                same = (lambda text, new, column=column: _same_reference(column, text, new))
+                if _propose_field(card, column, stored, value, job_id, moment,
+                                  same_pending=same):
+                    summary['reference_proposed'] += 1
+    except Exception:  # noqa: BLE001  (a check must never fail the sync)
+        logger.exception('Reference proposal failed for %s-%s', card.rbcar_rbset_id,
+                         card.rbcar_id)
+        summary['reference_error'] += 1
 
 
 NUMERIC_FIELDS = ('rbcar_energy', 'rbcar_power', 'rbcar_might')

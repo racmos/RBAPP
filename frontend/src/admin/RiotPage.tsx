@@ -54,6 +54,38 @@ function SkippedCards({ gallery }: { gallery: RiotGallery | undefined }) {
 }
 type JobStatusKey = 'queued' | 'running' | 'success' | 'error';
 
+/** `result` keys of the reference cross-check (F13-i G4); absent in the results of older runs. */
+type ReferenceResult = {
+  reference?: unknown;
+  held_by_reference?: unknown;
+  reference_proposed?: unknown;
+  reference_error?: unknown;
+};
+
+const count = (value: unknown) => (typeof value === 'number' ? value : 0);
+
+/** The reference cross-check of one run: held and proposed fields, or why it was skipped. */
+function ReferenceCheck({ result }: { result: ReferenceResult | null | undefined }) {
+  const { t } = useTranslation('admin');
+  const status = result?.reference;
+  if (status === 'stale') return <p>{t('riot.referenceStale')}</p>;
+  if (status === 'none') return <p>{t('riot.referenceNone')}</p>;
+  if (status !== 'ok') return null;
+  const held = count(result?.held_by_reference);
+  const proposed = count(result?.reference_proposed);
+  const errors = count(result?.reference_error);
+  return (
+    <p>
+      {errors > 0
+        ? t('riot.referenceOkErrors', { held, proposed, count: errors })
+        : t('riot.referenceOk', { held, proposed })}{' '}
+      {proposed > 0 && (
+        <Link to="/admin/riot/changes?reference=true">{t('riot.referenceReview')}</Link>
+      )}
+    </p>
+  );
+}
+
 /** The card check warnings of one synced set (F13-i G2): at most 20 listed, all counted. */
 function SetWarnings({ set }: { set: RiotSet }) {
   const { t } = useTranslation('admin');
@@ -103,7 +135,9 @@ export function JobStatus({ jobId, onDone }: { jobId: number; onDone?: () => voi
   const sets: RiotSet[] = Array.isArray((job as { result?: { sets?: unknown } }).result?.sets)
     ? (job as unknown as { result: { sets: RiotSet[] } }).result.sets
     : [];
-  const result = (job as { result?: { gallery?: RiotGallery; locked?: unknown } | null }).result;
+  const result = (
+    job as { result?: ({ gallery?: RiotGallery; locked?: unknown } & ReferenceResult) | null }
+  ).result;
   const gallery = result?.gallery;
   const locked = typeof result?.locked === 'number' ? result.locked : null;
   return (
@@ -114,6 +148,7 @@ export function JobStatus({ jobId, onDone }: { jobId: number; onDone?: () => voi
       </p>
       <SkippedCards gallery={gallery} />
       {locked !== null && <p>{t('riot.locked', { count: locked })}</p>}
+      <ReferenceCheck result={result} />
       <ul className={styles.list}>
         {sets.map((set) => (
           <li key={set.set_id}>

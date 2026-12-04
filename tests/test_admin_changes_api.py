@@ -59,7 +59,9 @@ class TestList:
                         'field': 'rbcar_name', 'old_value': 'Beta Spell',
                         'new_value': 'Beta Spell!', 'status': 'pending',
                         'detected_at': '2026-05-02T12:00:00', 'job_id': None,
-                        'decided_at': None, 'decided_by': None}
+                        'decided_at': None, 'decided_by': None,
+                        # F13-i G4: computed on read; tests/test_admin_changes_reference.py
+                        'reference': False}
 
     def test_filters(self, admin_client, data):
         assert payload(admin_client.get(f'{URL}?status=all'))['data']['meta']['total'] == 3

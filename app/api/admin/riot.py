@@ -47,15 +47,22 @@ def queue_sync():
     return ok({'job_id': job.rbjob_id}, 202)
 
 
+class ChangesQuery(AdminChangesQuery):
+    """GET /admin/riot/changes query: S3 plus `reference` (F13-i G4): `true` keeps only the
+    changes both reference snapshots agree with, `false` the others."""
+
+    reference: Optional[bool] = None
+
+
 @api_admin.get('/riot/changes')
-@validate_query(AdminChangesQuery)
+@validate_query(ChangesQuery)
 def list_changes():
-    """Proposed and decided changes (S3)."""
+    """Proposed and decided changes (S3), each with its `reference` flag (F13-i G4)."""
     params = request.validated_query
     status = None if params.status == 'all' else params.status
     items, total = change_review.list_changes(
         status=status, set_id=params.set, field=params.field, q=params.q,
-        page=params.page, per_page=params.per_page)
+        page=params.page, per_page=params.per_page, reference=params.reference)
     pages = max((total + params.per_page - 1) // params.per_page, 1)
     return ok({'items': items,
                'meta': {'page': params.page, 'per_page': params.per_page,
