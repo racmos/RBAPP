@@ -201,6 +201,51 @@ export const patchAdminCard = (setId: string, cardId: string, body: Record<strin
 export const deleteAdminCard = (setId: string, cardId: string) =>
   request<{ deleted: string }>(`/admin/cards/${setId}/${cardId}`, { method: 'DELETE' });
 
+/** `GET /admin/cards/<set>/<id>/copies` item (F13-i G5): a promo or plated copy of a base card. */
+export type AdminCardCopy = {
+  set_id: string;
+  card_id: string;
+  name: string;
+  type: string | null;
+  domain: string | null;
+  tags: string | null;
+  energy: number | null;
+  power: number | null;
+  might: number | null;
+  ability: string | null;
+  rarity: string | null;
+  artist: string | null;
+  image_src: string | null;
+};
+
+/** One fix of a base card to write onto its copies (F13-i G5); `field` is the admin name. */
+export type AdminCardCopyChange = {
+  field: string;
+  old: string | number | null;
+  new: string | number;
+};
+
+export type AdminCardCopiesResult = {
+  applied: { set_id: string; card_id: string; field: string }[];
+  skipped: { set_id: string; card_id: string; field: string; reason: 'changed' }[];
+};
+
+export const listAdminCardCopies = (setId: string, cardId: string, signal?: AbortSignal) =>
+  request<{ items: AdminCardCopy[] }>(`/admin/cards/${setId}/${cardId}/copies`, { signal });
+
+export const applyAdminCardCopies = (
+  setId: string,
+  cardId: string,
+  body: {
+    changes: AdminCardCopyChange[];
+    copies: { set_id: string; card_id: string }[];
+  },
+) =>
+  request<AdminCardCopiesResult>(`/admin/cards/${setId}/${cardId}/copies/apply`, {
+    method: 'POST',
+    body,
+  });
+
 export const uploadAdminCardImage = (setId: string, cardId: string, file: File) => {
   const form = new FormData();
   form.append('file', file);

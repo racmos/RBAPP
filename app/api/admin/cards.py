@@ -11,9 +11,10 @@ from app.api.error_codes import DetailCode, ErrorCode
 from app.api.responses import fail, ok
 from app.models.card import RbCard
 from app.schemas.admin import AdminCardCreate, AdminCardPatch, AdminCardQuery
-from app.schemas.validation import validate_json, validate_query
+from app.schemas.validation import validate_json, validate_query, validation_failure
+from app.schemas.validators import AdminCardCopiesApply
 from app.services import audit as audit_service
-from app.services import catalog_admin, change_review, image_upload
+from app.services import card_copies, catalog_admin, image_upload
 
 CARD_FIELDS = catalog_admin.CARD_FIELDS
 
@@ -69,18 +70,53 @@ def update_card(set_id, card_id):
     if card is None:
         return _unknown('Card', set_id, card_id)
     data = request.validated_data
-    changes = {}
-    for field in CARD_FIELDS:
-        new = getattr(data, field)
-        if new is not None and new != getattr(card, _column(field)):
-            changes[field] = [getattr(card, _column(field)), new]
-            setattr(card, _column(field), new)
-    if changes:
-        audit_service.record('card.update', 'card', f'{set_id}-{card_id}', changes)
-        change_review.record_overrides(
-            card, {_column(field): pair for field, pair in changes.items()})
+    catalog_admin.edit_card(card, {field: getattr(data, field) for field in CARD_FIELDS})
     db.session.commit()
     return ok(catalog_admin.card_item(card))
+
+
+@api_admin.get('/cards/<set_id>/<card_id>/copies')
+def list_card_copies(set_id, card_id):
+    """The copies of a base card (F13-i G5): its promo card `<set>X` and its plated cards;
+    `[]` for a copy or a card without copies."""
+    card = RbCard.query.filter_by(rbcar_rbset_id=set_id, rbcar_id=card_id).one_or_none()
+    if card is None:
+        return _unknown('Card', set_id, card_id)
+    return ok({'items': [card_copies.copy_item(one) for one in card_copies.find_copies(card)]})
+
+
+@api_admin.post('/cards/<set_id>/<card_id>/copies/apply')
+@validate_json(AdminCardCopiesApply)
+def apply_card_copies(set_id, card_id):
+    """Write the admin's fix of a base card onto the listed copies that still hold the old
+    value (F13-i G5), with the PATCH's side effects, in one transaction. A listed card that
+    is not a copy of this card is a 400 and nothing is written; a copy whose value changed is
+    skipped, never overwritten. The base card is never touched."""
+    card = RbCard.query.filter_by(rbcar_rbset_id=set_id, rbcar_id=card_id).one_or_none()
+    if card is None:
+        return _unknown('Card', set_id, card_id)
+    data = request.validated_data
+    copies = {(one.rbcar_rbset_id, one.rbcar_id.lower()): one
+              for one in card_copies.find_copies(card)}
+    chosen, refused = {}, []
+    for index, ref in enumerate(data.copies):
+        found = copies.get((ref.set_id, ref.card_id.lower()))
+        if found is None:
+            refused.append({'field': f'copies.{index}',
+                            'message': f'{ref.set_id}-{ref.card_id} is not a copy of '
+                                       f'{set_id}-{card_id}',
+                            'type': 'value_error', 'code': DetailCode.INVALID_VALUE.value})
+        else:
+            chosen.setdefault((found.rbcar_rbset_id, found.rbcar_id), found)
+    if refused:
+        return validation_failure(refused)
+    try:
+        result = card_copies.apply_changes(list(chosen.values()), data.changes)
+        db.session.commit()
+    except BaseException:
+        db.session.rollback()
+        raise
+    return ok(result)
 
 
 def file_required():
@@ -149,8 +185,3 @@ def delete_card(set_id, card_id):
     audit_service.record('card.delete', 'card', f'{set_id}-{card_id}')
     db.session.commit()
     return ok({'deleted': f'{set_id}-{card_id}'})
-
-
-def _column(field: str) -> str:
-    """Admin field name to the `RbCard` column for the shared card attributes."""
-    return catalog_admin.card_column(field)

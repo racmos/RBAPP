@@ -852,3 +852,62 @@ class MfaCode(BaseModel):
     """POST /me/2fa/enable and /me/2fa/disable body (F9-d S8, S9): a TOTP code or, to turn 2FA
     off, a recovery code. Its shape is checked by `app.services.mfa`."""
     code: str = Field(..., min_length=1, max_length=32)
+
+
+# ============== Card copies (F13-i G5) ==============
+
+# The synced fields the admin card editor changes that a copy can receive (never the image).
+CARD_COPY_FIELDS = ('name', 'domain', 'type', 'tags', 'energy', 'power', 'might', 'ability',
+                    'rarity', 'artist')
+
+
+class CardCopyChange(BaseModel):
+    """One fix of the base card: `field` (admin name), the value it replaced and the new one.
+    `new` must pass the admin card checks (`AdminCardPatch`) and not be empty: a PATCH never
+    clears a field."""
+    model_config = {'extra': 'forbid'}
+
+    field: Literal[CARD_COPY_FIELDS]
+    old: Optional[StrictInt | str] = None
+    new: StrictInt | str
+
+    @model_validator(mode='after')
+    def _checked_new(self):
+        from pydantic import ValidationError
+        from app.schemas.admin import AdminCardPatch
+        try:
+            patched = AdminCardPatch.model_validate({self.field: self.new})
+        except ValidationError as error:
+            raise ValueError(f"new: {error.errors()[0]['msg']}") from None
+        value = getattr(patched, self.field)
+        if value is None:
+            raise ValueError('new must not be empty')
+        old = '' if self.old is None else str(self.old).strip()
+        if old == str(value):
+            raise ValueError('new must differ from old')
+        self.new = value
+        return self
+
+
+class CardCopyRef(BaseModel):
+    """A copy of the base card, by its key."""
+    model_config = {'extra': 'forbid'}
+
+    set_id: str = Field(..., min_length=1, max_length=20)
+    card_id: str = Field(..., min_length=1, max_length=10)
+
+
+class AdminCardCopiesApply(BaseModel):
+    """POST /admin/cards/<set>/<id>/copies/apply body (F13-i G5): the fixes of the base card and
+    the copies to write them on. One change per field."""
+    model_config = {'extra': 'forbid'}
+
+    changes: List[CardCopyChange] = Field(..., min_length=1, max_length=len(CARD_COPY_FIELDS))
+    copies: List[CardCopyRef] = Field(..., min_length=1, max_length=50)
+
+    @model_validator(mode='after')
+    def _one_change_per_field(self):
+        fields = [change.field for change in self.changes]
+        if len(set(fields)) != len(fields):
+            raise ValueError('one change per field')
+        return self

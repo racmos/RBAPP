@@ -489,6 +489,22 @@ outcome (`card_in_use` 409 translated, otherwise the API message). Row actions i
 cards tables are icon-only `Button`s (`ghost` edit, `danger` delete) with the action and the
 name as accessible name.
 
+**Copies offer (F13-i G5).** After a successful edit of a **base** card (not a promo set `…X`
+nor PLAT: `copyOffers.ts::isCopySet`) that changed at least one synced field the editor changes
+(`COPY_FIELDS`: name, domain, type, tags, energy, power, might, ability, rarity, artist; never the
+image), the page asks `GET /admin/cards/<set>/<id>/copies` and keeps, per copy, the changes whose
+copy value still equals the OLD value (`copyOffers`: the server comparison, numbers as numbers,
+null = empty). When at least one copy matches, `CopiesDialog` (a `Modal`, not closed by the
+backdrop) asks "Apply the same change to N copies?" with one pre-checked `Checkbox` per copy
+(`SET-ID name`) and its lines `Field: old → new`; "Apply to selected" (disabled with none
+checked) posts `POST /admin/cards/<set>/<id>/copies/apply` with the changes and the checked
+copies, then a toast "Updated N copies." (+ "M skipped, they changed meanwhile." for offered
+values the server skipped, `copiesOutcome`) and a refresh; a failure keeps the dialog open with
+the error (`FormAlert`); "Not now" or Escape closes it without writing. No dialog when no copy
+matches; a failed lookup is an error toast. Types `AdminCardCopy`, `AdminCardCopyChange`,
+`AdminCardCopiesResult` and `listAdminCardCopies` / `applyAdminCardCopies` in `src/api/endpoints.ts`;
+strings under `cards.copies` of the `admin` namespace.
+
 **Set order.** Every set dropdown and set button group lists sets newest first by release date,
 undated last (owner feedback S19). `GET /meta/game` sends `sets` in that order; every screen
 still passes its list through `sortSetsNewestFirst` / `sortSetIdsNewestFirst` (`src/lib/sets.ts`),

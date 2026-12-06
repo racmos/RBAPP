@@ -145,7 +145,23 @@
       "body": "Only a card that is not in collections or decks can be deleted."
     },
     "edit": "Edit {{name}}",
-    "delete": "Delete {{name}}"
+    "delete": "Delete {{name}}",
+    "copies": {
+      "title_one": "Apply the same change to {{count}} copy?",
+      "title_other": "Apply the same change to {{count}} copies?",
+      "intro": "These promo and plated copies still hold the old value. Only the checked ones change.",
+      "copy": "{{key}} {{name}}",
+      "change": "{{field}}: {{old}} → {{new}}",
+      "empty": "(empty)",
+      "list": "Copies",
+      "apply": "Apply to selected",
+      "notNow": "Not now",
+      "updated_one": "Updated {{count}} copy.",
+      "updated_other": "Updated {{count}} copies.",
+      "skipped_one": "{{count}} skipped, they changed meanwhile.",
+      "skipped_other": "{{count}} skipped, they changed meanwhile.",
+      "lookupFailed": "Could not look for the copies of {{name}}: {{reason}}"
+    }
   },
   "products": {
     "title": "Products",
