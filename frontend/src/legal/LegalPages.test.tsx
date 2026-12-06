@@ -58,7 +58,8 @@ describe('Legal pages are public (S2.1)', () => {
     async (path, title) => {
       const { where } = await open(path, title);
       expect(where()).toBe(path);
-      expect(document.title).toBe(`${title} · Rift Manager`);
+      // `useDocumentTitle` sets the title in an effect: wait for it instead of reading it at once.
+      await waitFor(() => expect(document.title).toBe(`${title} · Rift Manager`));
       expect(screen.getByText(DRAFT)).toBeVisible();
       expect(screen.getByText('Last updated: 1 Dec 2026')).toBeVisible();
       expect(requests.filter((url) => url.startsWith(API))).toEqual([]);
