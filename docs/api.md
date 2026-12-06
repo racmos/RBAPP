@@ -1705,6 +1705,36 @@ under `CARD_IMAGES_DIR`).
   equal to the stored one writes nothing; a `pending` change of that field is left as it is
   (approving it later is stale). The rejected row shows in `GET /admin/riot/changes?status=rejected`
   and makes the Riot sync leave that value alone (see "Sync, jobs and change review").
+  The write itself is `app/services/catalog_admin.py::edit_card`, shared with the copies apply
+  below (F13-i G5).
+- `GET /admin/cards/<set>/<id>/copies` (F13-i G5, owner request confirmed 2026-12-04; logic
+  `app/services/card_copies.py`) → 200 `{"items": [{set_id, card_id, name, type, domain, tags,
+  energy, power, might, ability, rarity, artist, image_src}]}`: the copies of a base card, promo
+  copies first. The rules are those of the promo cards (CM-h, CM-k): the **promo copy** is the
+  card with the same card id in the set `<set>X` (RAD/41 → RADX/41, OGS/5 → OGSX/5; zero padding
+  ignored: RAD/87 → RADX/087); the **plated copy** is the PLAT card whose id is the origin set in
+  lower case followed by the card id (SFD/189 → PLAT/sfd189, SFD/244 → PLAT/sfd244; the old
+  `PLAT/189` format is not a copy). A card of a promo set or of PLAT (`card_sanity.is_copy`) and a
+  card without copies give `[]`; an unknown card is a 404. Two SQL statements.
+- `POST /admin/cards/<set>/<id>/copies/apply` (F13-i G5) body `AdminCardCopiesApply`
+  (`app/schemas/validators.py`) `{"changes": [{field, old, new}], "copies": [{set_id,
+  card_id}]}`: `field` is an admin field name among `name`, `domain`, `type`, `tags`, `energy`,
+  `power`, `might`, `ability`, `rarity`, `artist` (never `image` / `image_url`), one change per
+  field (1-10); `new` passes the `AdminCardInput` checks and is not empty (a PATCH never clears
+  a field) nor equal to `old`; 1-50 copies (a copy listed twice counts once); unknown keys
+  refused. Any other body → 400 `validation_error`. Unknown base card → 404. A listed card that
+  is not a copy of this card (by the rules above; the base card itself included) → 400
+  `validation_error` with one `details[]` item per refused card (`field` `copies.<index>`,
+  `code` `invalid_value`) and **nothing is written**. Otherwise, for every copy and change whose
+  current value equals `old` (the review's comparison, `change_review.matches`: numbers as
+  numbers, NULL = empty text), the value becomes `new` through the PATCH's write path
+  (`edit_card`: the field, one `card.update` audit row per copy `{field: [old, new]}`, and per
+  value one `rejected` change row + one `card.override` audit row, F13-i G1, so the Riot sync
+  never undoes it); a copy whose value is anything else is **skipped**, never overwritten.
+  One transaction for the whole call. → 200 `{"applied": [{set_id, card_id, field}],
+  "skipped": [{set_id, card_id, field, "reason": "changed"}]}`. Idempotent: a second identical
+  call applies nothing (the copies no longer hold `old`). The base card is never touched, no
+  card is created and no image changes.
 - `POST /admin/cards/<set>/<id>/image` (multipart, field `file`; F13-h S4, S5, S7, S8;
   logic `app/services/image_upload.py`): the upload is decoded, never stored as sent. At most
   10 MB (10 485 760 bytes; else 400 `out_of_range` with `params.max`); PNG, JPEG or WebP by

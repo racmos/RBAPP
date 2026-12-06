@@ -7,6 +7,7 @@ import { ApiError } from '@/api/errors';
 import {
   createAdminCard,
   deleteAdminCard,
+  listAdminCardCopies,
   listAdminCards,
   listAdminSets,
   patchAdminCard,
@@ -34,12 +35,17 @@ import { sortSetsNewestFirst } from '@/lib/sets';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useOnline } from '@/lib/useOnline';
 import { CardEditor, cardFieldErrors, cardInput, type CardForm } from './CardEditor';
+import { CopiesDialog } from './CopiesDialog';
+import { changedFields, copiesOutcome, copyOffers, isCopySet, type CopyOffer } from './copyOffers';
 import { TableScroll } from '@/components/ui/TableScroll';
 import styles from './CardsAdminPage.module.css';
 
 const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Showcase'];
 
 type EditorTarget = { mode: 'create' } | { mode: 'edit'; card: AdminCard };
+
+/** The copies offer after a fix of a base card (F13-i G5). */
+type CopiesOffer = { base: AdminCard; offers: CopyOffer[] };
 
 /**
  * Cards admin (F13-f S7, S8): filters in the URL, table or list; the editor is a side dialog
@@ -60,6 +66,7 @@ export function CardsAdminPage() {
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<AdminCard | null>(null);
+  const [copies, setCopies] = useState<CopiesOffer | null>(null);
   useDocumentTitle(t('cards.title'));
 
   useEffect(() => {
@@ -105,12 +112,13 @@ export function CardsAdminPage() {
       target.mode === 'create'
         ? createAdminCard({ set_id: form.set_id, card_id: form.card_id, ...cardInput(form) })
         : patchAdminCard(target.card.set_id, target.card.card_id, cardInput(form)),
-    onSuccess: () => {
+    onSuccess: (card, { target }) => {
       pushToast({ kind: 'success', message: t('cards.saved') });
       setEditor(null);
       setFieldErrors({});
       setFormError(null);
       void refresh();
+      if (target.mode === 'edit') void offerCopies(target.card, card);
     },
     onError: (error: unknown) => {
       if (error instanceof ApiError && error.kind === 'http' && error.status === 400) {
@@ -124,6 +132,26 @@ export function CardsAdminPage() {
       }
     },
   });
+
+  /** F13-i G5: a fix of a synced field of a base card is offered to the copies with the old value. */
+  const offerCopies = async (before: AdminCard, after: AdminCard) => {
+    if (isCopySet(before.set_id)) return;
+    const changes = changedFields(before, after);
+    if (changes.length === 0) return;
+    try {
+      const { items } = await listAdminCardCopies(before.set_id, before.card_id);
+      const offers = copyOffers(changes, items);
+      if (offers.length > 0) setCopies({ base: after, offers });
+    } catch (error) {
+      pushToast({
+        kind: 'error',
+        message: t('cards.copies.lookupFailed', {
+          name: after.name,
+          reason: translateError(error, i18n),
+        }),
+      });
+    }
+  };
 
   const editing = (card: AdminCard) => editor?.mode === 'edit' && editor.card.key === card.key;
 
@@ -417,6 +445,22 @@ export function CardsAdminPage() {
         <EditorDialog phone={!desktop} title={editorTitle} onClose={() => setEditor(null)}>
           {editorPane}
         </EditorDialog>
+      )}
+      {copies && (
+        <CopiesDialog
+          base={copies.base}
+          offers={copies.offers}
+          onDone={(result) => {
+            if (result) {
+              const { updated, skipped } = copiesOutcome(copies.offers, result);
+              const message = [t('cards.copies.updated', { count: updated })];
+              if (skipped > 0) message.push(t('cards.copies.skipped', { count: skipped }));
+              pushToast({ kind: 'success', message: message.join(' ') });
+              void refresh();
+            }
+            setCopies(null);
+          }}
+        />
       )}
       <ConfirmDialog
         open={deleting !== null}

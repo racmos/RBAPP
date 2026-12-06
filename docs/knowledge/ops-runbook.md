@@ -991,7 +991,12 @@ sync leaves that field alone in every window: it is neither applied (also in `pr
 the review locks its value the same way. The lock ends when Riot publishes a third value (it is
 applied or proposed as usual) or when a later change of that field is approved. To accept Riot's
 value again, edit the card back to it (the sync then finds no difference; that edit rejects your
-previous value in turn). Never delete `rbcardchanges` rows without a dump. Check which fields of a
+previous value in turn). Never delete `rbcardchanges` rows without a dump. After fixing a base card,
+accept the offer to fix its promo copies (F13-i G5): when a promo (`<set>X`, same number) or
+plated (`PLAT/<set><number>`) copy still holds the old value, Admin > Cards asks "Apply the same
+change to N copies?"; "Apply to selected" writes each checked copy the same way (its own
+`rejected` row and `card.update` / `card.override` audit rows) and skips a copy whose value
+changed meanwhile. Check which fields of a
 card are locked:
 
 ```sql

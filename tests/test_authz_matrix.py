@@ -143,7 +143,10 @@ MATRIX = {
                                             # api_admin.images_undo and
                                             # api_admin.images_finalize (F13-h); the card
                                             # sanity findings are
-                                            # api_admin.list_card_checks (F13-i G2)
+                                            # api_admin.list_card_checks (F13-i G2); the
+                                            # copies of a base card are
+                                            # api_admin.list_card_copies and
+                                            # api_admin.apply_card_copies (F13-i G5)
 }
 
 LOGIN_PATH = '/riftbound/app/login'

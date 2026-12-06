@@ -1,0 +1,38 @@
+@layer components {
+  .body {
+    display: grid;
+    gap: var(--gap);
+  }
+
+  .intro {
+    margin: 0;
+  }
+
+  .list {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .item {
+    display: grid;
+    gap: 6px;
+  }
+
+  .changes {
+    margin: 0;
+    padding-inline-start: 20px;
+    color: var(--muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}

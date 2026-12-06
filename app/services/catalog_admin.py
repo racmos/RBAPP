@@ -98,6 +98,28 @@ def card_column(field: str) -> str:
     return _CARD_COLUMNS.get(field, field)
 
 
+def edit_card(card: RbCard, values: dict) -> dict:
+    """The admin write of a card's fields (`PATCH /admin/cards/<set>/<id>`, F13-b S8; the copies
+    of F13-i G5): every `values` field (admin names) that is not None and differs is set, with
+    one `card.update` audit row `{field: [old, new]}` and, for the synced ones, the replaced
+    values rejected (`change_review.record_overrides`, F13-i G1: a `rejected` row and a
+    `card.override` audit row each). Returns the changes; the caller commits."""
+    from app.services import audit as audit_service
+    from app.services import change_review
+    changes = {}
+    for field in CARD_FIELDS:
+        new = values.get(field)
+        if new is not None and new != getattr(card, card_column(field)):
+            changes[field] = [getattr(card, card_column(field)), new]
+            setattr(card, card_column(field), new)
+    if changes:
+        audit_service.record('card.update', 'card', f'{card.rbcar_rbset_id}-{card.rbcar_id}',
+                             changes)
+        change_review.record_overrides(
+            card, {card_column(field): pair for field, pair in changes.items()})
+    return changes
+
+
 class UnknownSet(Exception):
     """The set of a card to create does not exist (the message is the set id)."""
 
