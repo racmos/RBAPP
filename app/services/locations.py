@@ -6,6 +6,11 @@ that is unique per user ignoring case, an optional description, a place in the u
 are in each location; the sum over a line is at most `rbcol_quantity` and the rest is
 "unassigned" (derived, never stored).
 
+The default location (owner feedback 2026-12-10, S11 / L2): at most one per user
+(`rbloc_is_default`, partial unique index). A user's first location becomes the default (any new
+location while the user has none), `set_default` moves it, and deleting the default promotes the
+remaining location with the lowest position; deleting the last location leaves none.
+
 The take order (F16-R6, R7): the user's unlocked locations by position, the lines of a
 location by id, then the unassigned copies of the lines by id. Locked locations are never
 taken from, and their quantities are read-only for the user until unlocked. The same order
@@ -192,7 +197,8 @@ def _commit_code(user, code: str, except_id=None) -> None:
 
 def _ordered(user) -> list[RbLocation]:
     return list(db.session.execute(sa.select(RbLocation).where(
-        RbLocation.rbloc_user == user.username).order_by(RbLocation.rbloc_position)).scalars())
+        RbLocation.rbloc_user == user.username).order_by(RbLocation.rbloc_position,
+                                                         RbLocation.rbloc_id)).scalars())
 
 
 def _renumber(rows: list[RbLocation]) -> None:
@@ -255,7 +261,7 @@ def location_item(location: RbLocation, copies: int = 0, cards: int = 0) -> dict
     return {'id': location.rbloc_id, 'code': location.rbloc_code,
             'description': location.rbloc_description, 'position': location.rbloc_position,
             'locked': location.rbloc_locked, 'deck_id': location.rbloc_deck_id,
-            'copies': copies, 'cards': cards}
+            'copies': copies, 'cards': cards, 'is_default': location.rbloc_is_default}
 
 
 def location_items(user) -> list[dict]:
@@ -283,8 +289,38 @@ def unassigned_total(user) -> int:
     return int(total) - int(placed)
 
 
+def get_default(user) -> RbLocation | None:
+    """The user's default location, or None when the user has no location."""
+    return db.session.execute(sa.select(RbLocation).where(
+        RbLocation.rbloc_user == user.username, RbLocation.rbloc_is_default)).scalar()
+
+
+def set_default(user, location_id) -> RbLocation:
+    """Make one of the user's locations the default ("mark as default"), unmarking the
+    previous one in the same transaction; idempotent. A locked location can be the default.
+    Another user's or an unknown location -> LocationNotFound, nothing changes."""
+    try:
+        location = _owned_location(user, location_id)
+        if not location.rbloc_is_default:
+            now = clock.utcnow()
+            # Unmark first: the partial unique index allows one default per user at any time.
+            db.session.execute(sa.update(RbLocation).where(
+                RbLocation.rbloc_user == user.username, RbLocation.rbloc_is_default,
+                RbLocation.rbloc_id != location.rbloc_id).values(
+                rbloc_is_default=False, rbloc_updated_at=now).execution_options(
+                synchronize_session='fetch'))
+            location.rbloc_is_default = True
+            location.rbloc_updated_at = now
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    return location
+
+
 def create_location(user, code, description=None) -> RbLocation:
-    """A new location, last in the user's order (F16-R1, R2)."""
+    """A new location, last in the user's order (F16-R1, R2). It is the default when the user
+    has none (their first location)."""
     _check_code(code)
     description = _check_description(description)
     if _code_taken(user, code):
@@ -293,7 +329,8 @@ def create_location(user, code, description=None) -> RbLocation:
         RbLocation.rbloc_user == user.username)).scalar()
     location = RbLocation(rbloc_user=user.username, rbloc_code=code,
                           rbloc_description=description, rbloc_position=(last or 0) + 1,
-                          rbloc_locked=False, rbloc_updated_at=clock.utcnow())
+                          rbloc_locked=False, rbloc_is_default=get_default(user) is None,
+                          rbloc_updated_at=clock.utcnow())
     db.session.add(location)
     _commit_code(user, code)
     return location
@@ -316,7 +353,9 @@ def update_location(user, location_id, *, code=UNSET, description=UNSET) -> RbLo
 
 def delete_location(user, location_id) -> int:
     """Delete a location; its copies go back to unassigned and the order closes up. A locked
-    deck location cannot be deleted (F16-R1). Returns how many copies became unassigned."""
+    deck location cannot be deleted (F16-R1). Deleting the default promotes the remaining
+    location with the lowest position (none when it was the last). Returns how many copies
+    became unassigned."""
     location = _owned_location(user, location_id)
     if location.rbloc_locked and location.rbloc_deck_id is not None:
         raise LocationLocked(location_id)
@@ -325,9 +364,13 @@ def delete_location(user, location_id) -> int:
     freed = sum(row.rbcll_qty for row in held)
     for row in held:
         db.session.delete(row)
+    was_default = location.rbloc_is_default
     db.session.delete(location)
     db.session.flush()
-    _renumber(_ordered(user))
+    remaining = _ordered(user)
+    _renumber(remaining)
+    if was_default and remaining:
+        remaining[0].rbloc_is_default = True
     db.session.commit()
     return freed
 

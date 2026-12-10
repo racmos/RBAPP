@@ -1,16 +1,19 @@
 """F16-b S1-S6: GET/POST /locations, GET /locations/next-code, PATCH/DELETE /locations/<id>,
-PUT /locations/order."""
+PUT /locations/order; the default location (owner feedback 2026-12-10, S11 / L2): `is_default`
+and POST /locations/<id>/default."""
 import pytest
 
 from app import db
 from app.models import RbCollectionLocation, RbLocation, User
 from app.services import locations
 from tests.collection_read_helpers import line, seed_catalog
+from tests.conftest import api_csrf_token
 
 BASE = '/riftbound/api/v1/locations'
 NOT_FOUND = {'success': False, 'error': 'Not Found',
              'message': 'The requested resource was not found'}
-ITEM_KEYS = ['id', 'code', 'description', 'position', 'locked', 'deck_id', 'copies', 'cards']
+ITEM_KEYS = ['id', 'code', 'description', 'position', 'locked', 'deck_id', 'copies', 'cards',
+             'is_default']
 
 
 @pytest.fixture
@@ -73,9 +76,9 @@ class TestList:
         assert list(body['data']['items'][0]) == ITEM_KEYS
         assert body['data']['items'] == [
             {'id': b.rbloc_id, 'code': 'B', 'description': None, 'position': 1, 'locked': False,
-             'deck_id': None, 'copies': 4, 'cards': 1},
+             'deck_id': None, 'copies': 4, 'cards': 1, 'is_default': False},
             {'id': a.rbloc_id, 'code': 'A', 'description': 'Binder', 'position': 2,
-             'locked': True, 'deck_id': None, 'copies': 3, 'cards': 2},
+             'locked': True, 'deck_id': None, 'copies': 3, 'cards': 2, 'is_default': True},
         ]
         assert body['meta'] == {'unassigned_copies': 2}   # 9 copies, 7 placed
 
@@ -97,7 +100,7 @@ class TestCreate:
         assert list(item) == ITEM_KEYS
         assert {k: item[k] for k in ITEM_KEYS if k != 'id'} == {
             'code': 'B001-F001-P0001', 'description': 'Blue binder', 'position': 2,
-            'locked': False, 'deck_id': None, 'copies': 0, 'cards': 0}
+            'locked': False, 'deck_id': None, 'copies': 0, 'cards': 0, 'is_default': False}
         assert _rows()[-1] == ('B001-F001-P0001', 'Blue binder', 2, False)
 
     def test_description_is_optional_and_trimmed(self, api):
@@ -229,7 +232,8 @@ class TestDelete:
         locations.assign_copies(me, line_id, a.rbloc_id, 3)
         deleted = _data(api.delete(f'{BASE}/{a.rbloc_id}'))['deleted']
         assert deleted == {'id': a.rbloc_id, 'code': 'A', 'description': None, 'position': 1,
-                           'locked': False, 'deck_id': None, 'copies': 3, 'cards': 1}
+                           'locked': False, 'deck_id': None, 'copies': 3, 'cards': 1,
+                           'is_default': True}
         assert _rows() == [('B', None, 1, False)]
         assert db.session.query(RbCollectionLocation).count() == 0
         assert api.get(BASE).get_json()['meta'] == {'unassigned_copies': 5}
@@ -289,3 +293,85 @@ class TestOrder:
 
     def test_no_locations_and_an_empty_list(self, api):
         assert _data(api.put(f'{BASE}/order', json={'ids': []})) == {'items': []}
+
+
+def _defaults(user='testuser'):
+    db.session.expire_all()
+    return [loc.rbloc_code for loc in RbLocation.query.filter_by(rbloc_user=user,
+                                                                 rbloc_is_default=True)]
+
+
+class TestDefault:
+    def test_the_first_created_location_is_the_default(self, api):
+        first = _data(api.post(BASE, json={'code': 'A'}), 201)
+        second = _data(api.post(BASE, json={'code': 'B'}), 201)
+        assert (first['is_default'], second['is_default']) == (True, False)
+        assert [item['is_default'] for item in api.get(BASE).get_json()['data']['items']] == [
+            True, False]
+
+    def test_mark_as_default_moves_it_and_returns_the_item(self, api):
+        me = _user()
+        locations.create_location(me, 'A')
+        b = locations.create_location(me, 'B')
+        locations.assign_copies(me, _line('1', 4), b.rbloc_id, 3)
+        item = _data(api.post(f'{BASE}/{b.rbloc_id}/default'))
+        assert list(item) == ITEM_KEYS
+        assert item == {'id': b.rbloc_id, 'code': 'B', 'description': None, 'position': 2,
+                        'locked': False, 'deck_id': None, 'copies': 3, 'cards': 1,
+                        'is_default': True}
+        assert _defaults() == ['B']
+        assert [(i['code'], i['is_default']) for i in api.get(BASE).get_json()['data']['items']] \
+            == [('A', False), ('B', True)]
+
+    def test_mark_as_default_is_idempotent_and_works_on_a_locked_location(self, api):
+        me = _user()
+        locations.create_location(me, 'A')
+        b = locations.create_location(me, 'B')
+        locations.set_locked(me, b.rbloc_id, True)
+        for _ in range(2):
+            item = _data(api.post(f'{BASE}/{b.rbloc_id}/default'))
+            assert (item['is_default'], item['locked']) == (True, True)
+        assert _defaults() == ['B']
+
+    def test_a_body_is_ignored(self, api):
+        a = locations.create_location(_user(), 'A')
+        b = locations.create_location(_user(), 'B')
+        _data(api.post(f'{BASE}/{b.rbloc_id}/default', json={'is_default': False}))
+        assert _defaults() == ['B'] and a.rbloc_id != b.rbloc_id
+
+    def test_a_foreign_or_unknown_id_is_a_404_and_nothing_changes(self, api):
+        locations.create_location(_user(), 'A')
+        theirs = locations.create_location(_user('otheruser'), 'T')
+        locations.create_location(_user('otheruser'), 'U')
+        for location_id in (theirs.rbloc_id, 9999):
+            resp = api.post(f'{BASE}/{location_id}/default')
+            assert resp.status_code == 404 and resp.get_json() == NOT_FOUND
+        assert _defaults() == ['A']
+        assert _defaults('otheruser') == ['T']
+
+    def test_anonymous_is_refused(self, app):
+        assert app.test_client().post(f'{BASE}/1/default').status_code == 401
+
+    def test_deleting_the_default_promotes_the_lowest_position(self, api):
+        me = _user()
+        a, b, c = (locations.create_location(me, code) for code in 'ABC')
+        locations.reorder_locations(me, [a.rbloc_id, c.rbloc_id, b.rbloc_id])
+        assert _data(api.delete(f'{BASE}/{a.rbloc_id}'))['deleted']['is_default'] is True
+        assert [(i['code'], i['is_default']) for i in api.get(BASE).get_json()['data']['items']] \
+            == [('C', True), ('B', False)]
+        _data(api.delete(f'{BASE}/{b.rbloc_id}'))
+        _data(api.delete(f'{BASE}/{c.rbloc_id}'))
+        assert _defaults() == []
+        assert _data(api.post(BASE, json={'code': 'NEW'}), 201)['is_default'] is True
+
+
+def test_mark_as_default_needs_the_csrf_token(csrf_app, api):
+    me = _user()
+    locations.create_location(me, 'A')
+    b = locations.create_location(me, 'B')
+    resp = api.post(f'{BASE}/{b.rbloc_id}/default')
+    assert resp.status_code == 400 and resp.get_json()['code'] == 'csrf_invalid'
+    assert _defaults() == ['A']
+    resp = api.post(f'{BASE}/{b.rbloc_id}/default', headers={'X-CSRFToken': api_csrf_token(api)})
+    assert resp.status_code == 200
+    assert _defaults() == ['B']
