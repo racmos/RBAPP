@@ -117,6 +117,19 @@ def test_revision_chain():
     assert module.KINDS_AFTER == NEW_KINDS
 
 
+def drift_before_later_revisions():
+    """Drift at this revision, leaving out what 0034 adds (`rblocations.rbloc_is_default` and
+    `rblocations_user_default_uq`): the model describes the head, the database sits at 0033."""
+    ops = [op for entry in drift() for op in (entry if isinstance(entry, list) else [entry])]
+
+    def later_location_default(op):
+        if op[0] == 'add_column':
+            return op[2] == 'rblocations' and op[3].name == 'rbloc_is_default'
+        return op[0] == 'add_index' and op[1].name == 'rblocations_user_default_uq'
+
+    return [op for op in ops if not later_location_default(op)]
+
+
 # --- PostgreSQL 18 (CI `migrations-pg`, `pytest -m postgres`) ---------------------------------
 
 @pytest.fixture
@@ -137,7 +150,7 @@ def test_postgres_upgrade_maps_check_and_round_trip(pg_migration_app):
     assert stored() == expected('upgrade')
     with pytest.raises(IntegrityError):
         run(ROW, id=30, name='Case', category=None, kind='case', locked=False)
-    assert drift() == []
+    assert drift_before_later_revisions() == []
     downgrade(BEFORE)
     assert stored() == expected('downgrade')
     with pytest.raises(IntegrityError):

@@ -1,5 +1,6 @@
-"""Storage locations endpoints (F16-b): the locations (CRUD, order, lock, suggested code) and
-where the copies of one collection line are (GET/PUT /collection/<id>/locations, move)."""
+"""Storage locations endpoints (F16-b): the locations (CRUD, order, lock, suggested code, the
+default location) and where the copies of one collection line are (GET/PUT
+/collection/<id>/locations, move)."""
 from flask import abort, current_app, request
 from flask_login import current_user, login_required
 
@@ -119,6 +120,17 @@ def delete_location(location_id):
         item = locations.owned_item(current_user, location_id)
         locations.delete_location(current_user, location_id)
         return _json({'deleted': item})
+    return _guarded(action)
+
+
+@api_v1.post('/locations/<int:location_id>/default')
+@login_required
+def set_default_location(location_id):
+    """"Mark as default": the caller's default location becomes this one (the previous one is
+    unmarked); no body, idempotent, a locked location can be the default."""
+    def action():
+        locations.set_default(current_user, location_id)
+        return _json(locations.owned_item(current_user, location_id))
     return _guarded(action)
 
 
