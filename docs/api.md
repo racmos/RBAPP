@@ -274,8 +274,17 @@ Response: `data: CardDetail` = `CardSummary` plus `ability` (text|null),
 11 `rbprc_*` columns as floats|null, `foil_product_id`, `foil_columns}` from
 the latest rows of the canonical products, foil only when foilable and a
 different product), `printings: [CardMini]` (every printing of the name by
-`natural_key`, including itself), `related: [CardMini]` (up to 12 base
-printings of other names sharing ≥1 tag, most shared tags first, then name),
+`natural_key`, including itself), `related: [CardMini]` (owner decision
+2026-12-10, S8: the cards that go with this one in the current user's decks v2:
+every other card name of the current versions that hold any printing of this
+name, in the legend, champion, main, battlefields and sideboard zones (never the
+rune pool or the workbench; cards missing from the catalog skipped), one printing
+per name (the printing of the first such deck, decks in name order, content order),
+most decks holding both first, then name, at most 12; it reuses the `in_decks`
+rows, so it costs no statement. When no deck pairs the card with another, the
+fallback: up to 12 base printings of other names sharing ≥1 tag, most shared tags
+first, then name), `related_source` (additive: `decks` or `tags`, which of the two
+filled `related`; `tags` also when it is empty),
 `ban_info` (`ban_info(name)`: `[{mode, since, reason, active}]` in mode order, every ban of
 the name, upcoming ones too with `active: false`, so the UI can say "Banned in 1v1 from
 23 Nov 2026"; `[]` when the name has no ban at all; the summary `bans` flags stay

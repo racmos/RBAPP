@@ -3,6 +3,17 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-width: 0;
+  }
+
+  /* The chart is drawn at the measured width of its box: the svg may never widen that box,
+     else the column grows and the chart covers the next one (owner feedback 2026-12-10 S8). */
+  .chart {
+    min-width: 0;
+  }
+
+  .chart svg {
+    max-width: 100%;
   }
 
   .header {

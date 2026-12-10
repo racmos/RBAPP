@@ -1,31 +1,39 @@
 @layer components {
+  /* The columns follow the width of the sheet (a modal is narrower than the window), so the
+     layout uses container queries, not the viewport (owner feedback 2026-12-10 S8). */
   .page {
     width: 100%;
     max-width: var(--maxw);
     margin: 0 auto;
+    container-type: inline-size;
   }
 
   .grid {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--gap);
     padding: var(--pad) 0;
   }
 
+  /* `min-width: 0`: a wide child (the price chart) shrinks to its column, never past it. */
   .columnA,
   .columnB,
   .columnC {
     display: flex;
     flex-direction: column;
     gap: var(--gap);
+    min-width: 0;
   }
 
+  /* One column: the card centred at a readable size; with more columns it fills its column. */
   .imageWrap {
-    display: flex;
-    justify-content: center;
+    width: 100%;
+    max-width: 300px;
+    margin: 0 auto;
   }
 
   .imageWrap > * {
-    max-width: 260px;
+    width: 100%;
   }
 
   .header {
@@ -123,7 +131,7 @@
 
   .priceGrid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
     margin-bottom: 14px;
   }
@@ -261,6 +269,16 @@
     color: var(--muted);
   }
 
+  /* A fixed small card beside the printing's name; a battlefield lies on its side. */
+  .printingThumb {
+    flex: none;
+    width: 36px;
+  }
+
+  .printingThumb:has([data-shape='landscape']) {
+    width: 50px;
+  }
+
   .printingKey {
     flex: 1 1 auto;
     font-size: 13px;
@@ -271,13 +289,37 @@
     font-size: 13px;
   }
 
-  .relatedGrid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-    gap: 12px;
+  /* Related cards: a banner across the whole sheet, a strip of tiles that scrolls sideways. */
+  .related {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .relatedSource {
+    margin: -6px 0 12px;
+    color: var(--muted-2);
+    font-size: 13px;
+  }
+
+  .relatedStrip {
+    display: flex;
+    gap: 14px;
     margin: 0;
-    padding: 0;
+    padding: 2px 2px 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
     list-style: none;
+  }
+
+  .relatedItem {
+    flex: 0 0 120px;
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+
+  .relatedItem[data-shape='landscape'] {
+    flex-basis: 168px;
   }
 
   .relatedCard {
@@ -287,6 +329,10 @@
     font-size: 12px;
     text-align: center;
     text-decoration: none;
+  }
+
+  .relatedCard:hover .relatedName {
+    color: var(--accent);
   }
 
   .relatedName {
@@ -319,28 +365,38 @@
     color: var(--accent);
   }
 
-  /* Mobile: one column (default). */
-
-  /* Tablet: two columns. */
-  @media (min-width: 860px) {
+  /* One column (default); two from a 640 px sheet: the card, its prices and history on the
+     left, the rest on the right. */
+  @container (min-width: 640px) {
     .grid {
-      grid-template-columns: minmax(220px, 280px) 1fr;
+      grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
     }
 
     .columnA {
       grid-column: 1;
+      grid-row: 1 / span 2;
     }
 
     .columnB,
     .columnC {
       grid-column: 2;
     }
+
+    .imageWrap {
+      max-width: none;
+    }
   }
 
-  /* Desktop: three columns. */
-  @media (min-width: 1240px) {
+  /* Three columns from a 900 px sheet (a 1024 px window and up). */
+  @container (min-width: 900px) {
     .grid {
-      grid-template-columns: 280px 1fr 1fr;
+      grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .columnA,
+    .columnB,
+    .columnC {
+      grid-row: 1;
     }
 
     .columnB {

@@ -417,7 +417,11 @@ export type CardDetail = CardSummary & {
   set: { id: string; name: string; released_on: string | null };
   price_detail: CardPriceDetail | null;
   printings: CardMini[];
+  /** Up to 12 cards: those played with this one in the caller's decks, else (no such deck)
+   * those sharing a tag (owner decision 2026-12-10, S8). */
   related: CardMini[];
+  /** Where `related` comes from: `decks` or the `tags` fallback. */
+  related_source: 'decks' | 'tags';
   ban_info: BanInfo[];
   my_lines: MyLine[];
   in_decks: InDeck[];

@@ -100,6 +100,7 @@ export function CardDetailRoute() {
         hideTitle
       >
         <div className={styles.modalInner}>
+          {/* Previous on the left pointing left, next on the right pointing right (S8). */}
           {siblings && siblings.length > 0 && (
             <div className={styles.nav}>
               <Button
@@ -109,7 +110,7 @@ export function CardDetailRoute() {
                 onClick={() => goTo(currentIndex - 1)}
                 aria-label={t('detail.nav.prev')}
               >
-                <Icon name="arrow" size={16} />
+                <Icon name="arrow" size={16} className={styles.pointLeft} />
               </Button>
               <Button
                 variant="ghost"
@@ -118,7 +119,7 @@ export function CardDetailRoute() {
                 onClick={() => goTo(currentIndex + 1)}
                 aria-label={t('detail.nav.next')}
               >
-                <Icon name="arrow" size={16} className={styles.nextIcon} />
+                <Icon name="arrow" size={16} />
               </Button>
             </div>
           )}

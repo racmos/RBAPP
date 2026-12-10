@@ -4,10 +4,12 @@ import type { CardDetail, CardMini } from '@/api/types';
 import {
   AbilityText,
   BanBadge,
+  CardHoverZoom,
   CardImage,
   DomainPips,
   PriceTag,
   RarityDot,
+  cardShape,
 } from '@/components/card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -80,7 +82,7 @@ export function CardDetailView({
       <div className={styles.grid} data-presentation={presentation}>
         <div className={styles.columnA}>
           <div className={styles.imageWrap}>
-            <CardImage card={card} size="full" priority decorative />
+            <CardImage card={card} size="full" shape={cardShape(card)} priority decorative />
           </div>
           <PricesPanel card={card} />
           <CardPriceHistory
@@ -269,29 +271,6 @@ export function CardDetailView({
             </section>
           )}
 
-          <section aria-labelledby="related-title" className={styles.panel}>
-            <h2 id="related-title" className={styles.sectionTitle}>
-              {t('detail.related.title')}
-            </h2>
-            {card.related.length === 0 ? (
-              <p className={styles.muted}>{t('detail.related.none')}</p>
-            ) : (
-              <ul className={styles.relatedGrid}>
-                {card.related.slice(0, 12).map((related) => (
-                  <li key={related.key}>
-                    <Link
-                      className={styles.relatedCard}
-                      to={`/cards/${related.set_id}/${related.card_id}`}
-                    >
-                      <CardImage card={imageCardFromMini(related)} size="thumb" decorative />
-                      <span className={styles.relatedName}>{related.name}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
           <section aria-labelledby="decks-title" className={styles.panel}>
             <h2 id="decks-title" className={styles.sectionTitle}>
               {t('detail.decks.title')}
@@ -311,6 +290,46 @@ export function CardDetailView({
             )}
           </section>
         </div>
+
+        {/* A banner across the bottom of the sheet (owner feedback 2026-12-10 S8). */}
+        <section aria-labelledby="related-title" className={`${styles.panel} ${styles.related}`}>
+          <h2 id="related-title" className={styles.sectionTitle}>
+            {t('detail.related.title')}
+          </h2>
+          {card.related.length === 0 ? (
+            <p className={styles.muted}>{t('detail.related.none')}</p>
+          ) : (
+            <>
+              <p className={styles.relatedSource}>
+                {card.related_source === 'decks'
+                  ? t('detail.related.fromDecks')
+                  : t('detail.related.fromTags')}
+              </p>
+              <ul className={styles.relatedStrip}>
+                {card.related.slice(0, 12).map((related) => (
+                  <li
+                    key={related.key}
+                    className={styles.relatedItem}
+                    data-shape={cardShape(related)}
+                  >
+                    <Link
+                      className={styles.relatedCard}
+                      to={`/cards/${related.set_id}/${related.card_id}`}
+                    >
+                      <CardImage
+                        card={imageCardFromMini(related)}
+                        size="thumb"
+                        shape={cardShape(related)}
+                        decorative
+                      />
+                      <span className={styles.relatedName}>{related.name}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
       </div>
     </div>
   );
@@ -335,9 +354,14 @@ function PrintingItem({ printing, current }: { printing: CardMini; current: bool
   const market = printing.market;
   const name = `${printing.set_id} · #${printing.card_id}`;
   const ariaLabel = `${name}, ${label('rarity', printing.rarity)}`;
+  const image = imageCardFromMini(printing);
+  const shape = cardShape(printing);
   const content = (
     <>
-      <CardImage card={imageCardFromMini(printing)} size="thumb" decorative />
+      {/* A small image beside the name; a mouse resting on it shows it bigger (S8). */}
+      <CardHoverZoom card={image} shape={shape} className={styles.printingThumb}>
+        <CardImage card={image} size="thumb" shape={shape} decorative />
+      </CardHoverZoom>
       <span className={styles.printingKey}>{name}</span>
       <RarityDot rarity={printing.rarity} />
       <span className={styles.printingPrice}>{market !== null ? formatMoney(market) : '—'}</span>

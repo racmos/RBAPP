@@ -177,22 +177,16 @@ def get_card_detail(set_id, card_id, username):
 
     name_by_card = {(c.rbcar_rbset_id, c.rbcar_id): catalog.name_key(c.rbcar_name)
                     for c in all_cards}
-    in_decks = _in_decks(username, wanted, name_by_card)
+    deck_rows = _deck_rows(username)
+    in_decks = _in_decks(deck_rows, wanted, name_by_card)
     in_wishlists = _in_wishlists(username, wanted, key)
 
-    tags = {t.casefold() for t in catalog.parse_tags(card.rbcar_tags)}
-    candidates = []
-    if tags:
-        for other in all_cards:
-            other_key = (other.rbcar_rbset_id, other.rbcar_id)
-            if (catalog.name_key(other.rbcar_name) == wanted
-                    or other_key not in base_keys):
-                continue
-            shared = tags & {t.casefold()
-                             for t in catalog.parse_tags(other.rbcar_tags)}
-            if shared:
-                candidates.append((len(shared), other.rbcar_name.casefold(), other))
-        candidates.sort(key=lambda item: (-item[0], item[1]))
+    cards_by_key = {(c.rbcar_rbset_id, c.rbcar_id): c for c in all_cards}
+    related_source = 'decks'
+    related = _related_from_decks(deck_rows, wanted, name_by_card, cards_by_key)
+    if not related:
+        related_source = 'tags'
+        related = _related_from_tags(card, wanted, all_cards, base_keys)
 
     summary = catalog.card_summary(
         card, set_rank=set_rank, base_keys=base_keys,
@@ -224,9 +218,10 @@ def get_card_detail(set_id, card_id, username):
                        owned_total=totals.get(
                            (c.rbcar_rbset_id, c.rbcar_id),
                            {'total': 0})['total'],
-                       is_base=True)
-            for _, _, c in candidates[:12]
+                       is_base=(c.rbcar_rbset_id, c.rbcar_id) in base_keys)
+            for c in related
         ],
+        'related_source': related_source,
         'ban_info': bans_service.ban_info(card.rbcar_name, bans),
         'my_lines': [{
             'id': row.rbcol_id,
@@ -246,13 +241,17 @@ def get_card_detail(set_id, card_id, username):
     return summary
 
 
-def _in_decks(username, wanted, name_by_card):
-    """`[{deck_id, name, qty}]` of the user's decks v2 whose current version holds copies of
-    the name `wanted` (every printing), ordered by name; one statement. Copies count in every
-    zone except the workbench, which is not part of the deck (product.md); cards missing from
-    the catalog are skipped."""
+RELATED_MAX = 12
+# The rune pool is in every deck of its domains: it says nothing about this card.
+_RELATED_ZONES = ('legend', 'champion', 'main', 'battlefields', 'sideboard')
+
+
+def _deck_rows(username):
+    """`[(deck_id, name, content)]` of the user's decks v2 (the current version of each, in
+    the contract key order), ordered by name then id; one statement. `in_decks` and the
+    related cards share it."""
     # Imported here: `decks` imports `_card_mini` from this module.
-    from app.services.decks import VALUE_ZONES, _refs, normal_content
+    from app.services.decks import normal_content
     if not username:
         return []
     rows = db.session.query(
@@ -265,14 +264,73 @@ def _in_decks(username, wanted, name_by_card):
         User.username == username,
         RbDeckVersion.rbdkv_deck_id == RbDeckHead.rbdkh_id,
     ).all()
+    return [(deck_id, name, normal_content(stored))
+            for deck_id, name, stored in sorted(rows, key=lambda row: (row[1], row[0]))]
+
+
+def _in_decks(deck_rows, wanted, name_by_card):
+    """`[{deck_id, name, qty}]` of the user's decks whose current version holds copies of
+    the name `wanted` (every printing), ordered by name. Copies count in every zone except
+    the workbench, which is not part of the deck (product.md); cards missing from the catalog
+    are skipped."""
+    from app.services.decks import VALUE_ZONES, _refs
     in_decks = []
-    for deck_id, name, stored in sorted(rows, key=lambda row: (row[1], row[0])):
-        total = sum(qty for zone, _field, ref, qty in _refs(normal_content(stored))
+    for deck_id, name, content in deck_rows:
+        total = sum(qty for zone, _field, ref, qty in _refs(content)
                     if zone in VALUE_ZONES
                     and name_by_card.get((ref['set'], ref['id'])) == wanted)
         if total > 0:
             in_decks.append({'deck_id': deck_id, 'name': name, 'qty': total})
     return in_decks
+
+
+def _related_from_decks(deck_rows, wanted, name_by_card, cards_by_key):
+    """The cards that go with the name `wanted` in the user's decks (owner decision
+    2026-12-10, S8): every other card name of the decks that hold `wanted` (legend,
+    champion, main, battlefields, sideboard; never the rune pool or the workbench), one
+    printing per name (the first one met, decks in name order), most decks first, then name;
+    at most `RELATED_MAX`. Cards missing from the catalog are skipped."""
+    from app.services.decks import VALUE_ZONES, _refs
+    decks_with = {}
+    printing = {}
+    for _deck_id, _name, content in deck_rows:
+        refs = [(zone, (ref['set'], ref['id'])) for zone, _field, ref, _qty in _refs(content)
+                if zone in VALUE_ZONES and (ref['set'], ref['id']) in name_by_card]
+        if not any(name_by_card[ref] == wanted for _zone, ref in refs):
+            continue
+        names = set()
+        for zone, ref in refs:
+            name = name_by_card[ref]
+            if zone not in _RELATED_ZONES or name == wanted:
+                continue
+            printing.setdefault(name, ref)
+            names.add(name)
+        for name in names:
+            decks_with[name] = decks_with.get(name, 0) + 1
+    cards = [cards_by_key[printing[name]] for name in decks_with]
+    cards.sort(key=lambda c: (-decks_with[catalog.name_key(c.rbcar_name)],
+                              c.rbcar_name.casefold()))
+    return cards[:RELATED_MAX]
+
+
+def _related_from_tags(card, wanted, all_cards, base_keys):
+    """The fallback when no deck of the user pairs the card with another: base printings of
+    other names sharing at least one tag, most shared tags first, then name; at most
+    `RELATED_MAX`."""
+    tags = {t.casefold() for t in catalog.parse_tags(card.rbcar_tags)}
+    if not tags:
+        return []
+    candidates = []
+    for other in all_cards:
+        other_key = (other.rbcar_rbset_id, other.rbcar_id)
+        if (catalog.name_key(other.rbcar_name) == wanted
+                or other_key not in base_keys):
+            continue
+        shared = tags & {t.casefold() for t in catalog.parse_tags(other.rbcar_tags)}
+        if shared:
+            candidates.append((len(shared), other.rbcar_name.casefold(), other))
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    return [other for _, _, other in candidates[:RELATED_MAX]]
 
 
 def _in_wishlists(username, wanted, key):
