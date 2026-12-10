@@ -33,6 +33,18 @@ describe('CardArtPlaceholder', () => {
     expect(screen.getByText('CHAMPION UNIT')).toBeVisible();
   });
 
+  it('renders a card whose type is empty in the catalog (an unfilled token) without throwing', async () => {
+    // The API sends `type: null` for tokens Riot has not described yet (VEN-t01, RAD-t04...).
+    const unfilled = {
+      ...token,
+      type: null,
+      supertype: null,
+      types: [],
+    } as unknown as typeof token;
+    await renderPlaceholder(<CardArtPlaceholder card={unfilled} />);
+    expect(screen.getByRole('img', { name: unfilled.name })).toBeVisible();
+  });
+
   it('shows the energy circle when energy is present', async () => {
     await renderPlaceholder(<CardArtPlaceholder card={champion} />);
     expect(screen.getByText(String(champion.energy))).toBeVisible();
