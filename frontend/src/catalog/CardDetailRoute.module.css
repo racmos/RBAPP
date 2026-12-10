@@ -12,19 +12,20 @@
   }
 
   .modalInner {
-    position: relative;
-  }
-
-  .nav {
-    position: absolute;
-    top: 0;
-    right: 0;
     display: flex;
-    gap: 8px;
-    z-index: 1;
+    flex-direction: column;
+    min-width: 0;
   }
 
-  .nextIcon {
+  /* In the flow above the sheet, so the arrows never cover a box (owner feedback S8). */
+  .nav {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* The arrow icon points right; the previous card's arrow is turned to point left. */
+  .pointLeft {
     transform: rotate(180deg);
   }
 }

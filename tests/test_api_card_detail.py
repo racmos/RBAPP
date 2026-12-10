@@ -200,18 +200,113 @@ class TestPrintingsAndRelated:
                               'owned_total'}
 
     def test_related_shared_tags_base_only_other_names(self, authenticated_client, app):
-        _seed_detail(app)
-        related = authenticated_client.get(URL).get_json()['data']['related']
+        # No deck holds the card: the related cards fall back to the shared tags.
+        _seed_detail(app, decks=False)
+        item = authenticated_client.get(URL).get_json()['data']
+        related = item['related']
         # Delta shares 2 tags, Alpha and Beta share 1 (name order breaks ties);
         # the other printing of Jinx and tagless Gamma are excluded.
         assert [c['key'] for c in related] == ['OGN-4', 'OGN-1', 'OGN-2']
         assert len(related) <= 12
+        assert item['related_source'] == 'tags'
 
     def test_no_tags_means_no_related(self, authenticated_client, app):
         _seed_detail(app)
+        item = authenticated_client.get('/riftbound/api/v1/cards/OGN/3').get_json()['data']
+        assert item['related'] == []
+        assert item['related_source'] == 'tags'
+
+
+def _seed_related_decks():
+    """On top of `_seed_detail`: a second printing of Beta Calm (SFD/2), a rune, and decks of
+    testuser (and otheruser) holding Jinx with other cards."""
+    db.session.add_all([
+        RbCard(rbcar_rbset_id='SFD', rbcar_id='2', rbcar_name='Beta Calm',
+               rbcar_domain='Calm', rbcar_type='Spell', rbcar_rarity='Uncommon',
+               rbcar_tags='Zaun'),
+        RbCard(rbcar_rbset_id='OGN', rbcar_id='R1', rbcar_name='Chaos Rune',
+               rbcar_domain='Chaos', rbcar_type='Basic Rune', rbcar_rarity='Common'),
+    ])
+    db.session.commit()
+    # Combo: Beta in its SFD printing; the rune pool and the workbench never count.
+    make_deck('Combo', content(main=[line('OGN', '79', 3), line('SFD', '2', 2)],
+                               runes=[line('OGN', 'R1', 6)],
+                               workbench=[line('OGN', '3', 1)]))
+    # Control: Beta in its OGN printing, Delta in the sideboard.
+    make_deck('Control', content(main=[line('SFD', '257', 1), line('OGN', '2', 3)],
+                                 sideboard=[line('OGN', '4', 1)]))
+    # Another user's deck never counts.
+    make_deck('Gear', content(main=[line('OGN', '79', 3), line('OGN', '3', 3)]),
+              user='otheruser')
+
+
+class TestRelatedFromDecks:
+    """Owner decision 2026-12-10 (S8, L2): related = the cards that go with this one in my
+    decks."""
+
+    def test_related_are_the_other_cards_of_my_decks_holding_it(self, authenticated_client,
+                                                                app):
+        _seed_detail(app)
+        with app.app_context():
+            _seed_related_decks()
+        item = authenticated_client.get(URL).get_json()['data']
+        # Beta is in two of my decks with Jinx (Combo, Control), Alpha in one (Aggro; Nope has
+        # no Jinx), Delta in one (Control): most decks first, then name. Gamma (workbench, other
+        # user), the rune pool and Jinx's own printings are left out.
+        assert [c['key'] for c in item['related']] == ['SFD-2', 'OGN-1', 'OGN-4']
+        assert item['related_source'] == 'decks'
+
+    def test_each_related_card_is_the_printing_of_the_first_deck(self, authenticated_client,
+                                                                 app):
+        _seed_detail(app)
+        with app.app_context():
+            _seed_related_decks()
+        beta = authenticated_client.get(URL).get_json()['data']['related'][0]
+        # Decks are read in name order: Combo (SFD/2) comes before Control (OGN/2).
+        assert (beta['set_id'], beta['card_id'], beta['name']) == ('SFD', '2', 'Beta Calm')
+        assert beta['is_base'] is False
+        assert set(beta) == {'set_id', 'card_id', 'key', 'name', 'domains', 'type',
+                             'supertype', 'rarity', 'image_src', 'image_thumb_src',
+                             'is_base', 'market', 'owned_total'}
+
+    def test_any_printing_of_the_card_finds_the_same_decks(self, authenticated_client, app):
+        _seed_detail(app)
+        with app.app_context():
+            _seed_related_decks()
         related = authenticated_client.get(
-            '/riftbound/api/v1/cards/OGN/3').get_json()['data']['related']
-        assert related == []
+            '/riftbound/api/v1/cards/SFD/257').get_json()['data']['related']
+        assert [c['key'] for c in related] == ['SFD-2', 'OGN-1', 'OGN-4']
+
+    def test_at_most_twelve(self, authenticated_client, app):
+        _seed_detail(app, decks=False)
+        with app.app_context():
+            db.session.add_all([
+                RbCard(rbcar_rbset_id='OGN', rbcar_id=f'x{n}', rbcar_name=f'Extra {n:02d}',
+                       rbcar_type='Unit', rbcar_rarity='Common') for n in range(14)])
+            db.session.commit()
+            make_deck('Big', content(main=[line('OGN', '79', 3)] + [
+                line('OGN', f'x{n}', 1) for n in range(14)]))
+        related = authenticated_client.get(URL).get_json()['data']['related']
+        assert [c['name'] for c in related] == [f'Extra {n:02d}' for n in range(12)]
+
+    def test_a_deck_with_no_other_card_falls_back_to_tags(self, authenticated_client, app):
+        _seed_detail(app, decks=False)
+        with app.app_context():
+            make_deck('Solo', content(main=[line('OGN', '79', 3)],
+                                      workbench=[line('OGN', '3', 1)]))
+        item = authenticated_client.get(URL).get_json()['data']
+        assert [c['key'] for c in item['related']] == ['OGN-4', 'OGN-1', 'OGN-2']
+        assert item['related_source'] == 'tags'
+
+    def test_another_user_sees_their_own_decks(self, authenticated_client, app):
+        _seed_detail(app)
+        with app.app_context():
+            _seed_related_decks()
+        from tests.conftest import login_as
+        other = login_as(app.test_client(), 'otheruser')
+        item = other.get(URL).get_json()['data']
+        assert [c['key'] for c in item['related']] == ['OGN-3']
+        assert item['related_source'] == 'decks'
 
 
 class TestBansOwnedAndDecks:
@@ -388,6 +483,16 @@ class TestStatementBound:
                                                (JINX, None, None, 'any', 1)])
         assert self._count_statements(app, authenticated_client, URL) == before
         assert len(authenticated_client.get(URL).get_json()['data']['in_wishlists']) == 5
+
+    def test_related_from_decks_costs_no_statement(self, authenticated_client, app):
+        # The related cards reuse the rows of `in_decks`: more decks with more cards cost
+        # nothing.
+        _seed_detail(app)
+        before = self._count_statements(app, authenticated_client, URL)
+        with app.app_context():
+            _seed_related_decks()
+        assert self._count_statements(app, authenticated_client, URL) == before
+        assert authenticated_client.get(URL).get_json()['data']['related_source'] == 'decks'
 
     def test_in_decks_costs_the_same_with_more_decks(self, authenticated_client, app):
         _seed_detail(app)

@@ -65,7 +65,10 @@ export function CardPriceHistory({ setId, cardId, foilable, name }: CardPriceHis
       )}
 
       {data && (
-        <div className={isPending ? styles.dimmed : undefined} aria-busy={isPending || undefined}>
+        <div
+          className={[styles.chart, isPending ? styles.dimmed : ''].filter(Boolean).join(' ')}
+          aria-busy={isPending || undefined}
+        >
           <PriceChart points={data.points} series={series} title={name} />
         </div>
       )}

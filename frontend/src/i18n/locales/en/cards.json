@@ -215,7 +215,9 @@
     },
     "related": {
       "title": "Related cards",
-      "none": "No related cards."
+      "none": "No related cards.",
+      "fromDecks": "Cards you play with this one in your decks.",
+      "fromTags": "Cards that share a tag with this one."
     },
     "decks": {
       "title": "In my decks",

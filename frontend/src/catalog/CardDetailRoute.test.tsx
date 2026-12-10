@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
+import { join } from 'node:path';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
@@ -7,8 +8,10 @@ import type { RouteObject } from 'react-router';
 import { API, failure, ok, signedInSession } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
+import { SRC_DIR, declsFor, readCss } from '@/test/css';
 import { cardDetail } from '@/test/fixtures/cards';
 import { CardDetailRoute } from './CardDetailRoute';
+import styles from './CardDetailRoute.module.css';
 import type { CardDetailOutletContext } from './context';
 
 const LONG = { timeout: 10000 };
@@ -81,6 +84,33 @@ describe('CardDetailRoute (F2-f S4-S6, S11)', () => {
       () => expect(screen.getByRole('button', { name: 'Previous card' })).toBeEnabled(),
       LONG,
     );
+  });
+
+  // Owner feedback 2026-12-10 S8: the arrows were swapped.
+  it('the left arrow points left to the previous card, the right one right to the next', async () => {
+    signedInApi();
+    const onClose = vi.fn();
+    await renderApp({
+      path: '/test-modal/OGN/79',
+      width: 1280,
+      extraRoutes: () => [modalRoute(onClose)],
+    });
+    await screen.findByRole('dialog', undefined, LONG);
+    const prev = screen.getByRole('button', { name: 'Previous card' });
+    const next = screen.getByRole('button', { name: 'Next card' });
+    // left to right: previous, then next
+    expect(prev.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // the arrow icon points right; the previous one is turned to point left
+    const css = readCss(join(SRC_DIR, 'catalog/CardDetailRoute.module.css'));
+    expect(declsFor(css, '.pointLeft')).toContainEqual({
+      prop: 'transform',
+      value: 'rotate(180deg)',
+    });
+    expect(prev.querySelector('svg')).toHaveClass(styles.pointLeft!);
+    expect(next.querySelector('svg')).not.toHaveClass(styles.pointLeft!);
+    expect(next.querySelector('svg')!.getAttribute('class') ?? '').toBe('');
+    // in the flow above the sheet, never over its boxes
+    expect(declsFor(css, '.nav')).not.toContainEqual({ prop: 'position', value: 'absolute' });
   });
 
   it('navigates to next and previous with buttons', async () => {
