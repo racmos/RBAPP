@@ -1267,8 +1267,14 @@ Page-level catalog code lives in `frontend/src/catalog/` (one folder per screen,
   slot, text, attributes, copies, printings, related, decks); the bans section lists the active
   bans of `ban_info` ("1v1: banned since …", or "Legal in 1v1 and 2v2" when none is active) and
   each upcoming one (`active: false`) as a separate gold notice (`role="note"`, clock icon):
-  "Banned in 1v1 from 23 Nov 2026" plus its reason; one column below 860 px, two from
-  860 px, three from 1240 px (widths only from `src/lib/breakpoints.ts`).
+  "Banned in 1v1 from 23 Nov 2026" plus its reason. Layout (owner feedback 2026-12-10): the sheet is a
+  size container, so the columns follow the modal's width, not the window's: one column, two from a
+  640 px sheet, three from 900 px (`@container`, every track `minmax(0, 1fr)`, so the price chart
+  shrinks to its column and never covers Attributes). The card image is the top of the left column
+  (landscape box for a Battlefield). The Previous (left, points left) and Next (right, points right)
+  arrows sit in their own row above the sheet. Other printings show a 36 px thumbnail before the
+  name (zoom on hover with `CardHoverZoom`). Related cards is a full-width banner at the bottom, a
+  strip of link tiles that scrolls sideways; its caption comes from `related_source`.
 - Two-type cards (owner decision 2026-12-02): a card stored as "Unit Gear" has `type` Unit (the
   primary one) and `types` `['Unit', 'Gear']` (`CardSummary.types`). `useEnumLabel().typeLabel(
   supertype, type, types)` and `typesLabel(type, types)` write every type in the stored order, so

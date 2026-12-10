@@ -260,6 +260,7 @@ export const cardDetail: CardDetail = {
       image_thumb_src: '/riftbound/media/cards/ogn_thumbs/ogn_81.png',
     }),
   ],
+  related_source: 'decks',
   ban_info: [
     { mode: '1v1', since: '2025-03-10', reason: 'Dominates the aggro metagame.', active: true },
   ],

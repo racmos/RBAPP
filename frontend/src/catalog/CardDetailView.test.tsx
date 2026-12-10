@@ -1,10 +1,15 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { axe } from 'vitest-axe';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createI18n } from '@/i18n';
+import { SRC_DIR, declsFor, readCss, rules } from '@/test/css';
 import { cardDetail } from '@/test/fixtures/cards';
+import { setHover } from '@/test/viewport';
 import { CardDetailView } from './CardDetailView';
+import styles from './CardDetailView.module.css';
 
 async function renderView(props: React.ComponentProps<typeof CardDetailView>) {
   const i18n = await createI18n();
@@ -70,7 +75,10 @@ describe('CardDetailView (F2-f S7)', () => {
 
     // Related
     expect(screen.getByText('Related cards')).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Fury Adept' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Fury Adept' })).toHaveAttribute(
+      'href',
+      '/cards/OGN/80',
+    );
 
     // Decks
     expect(screen.getByText('In my decks')).toBeVisible();
@@ -188,5 +196,119 @@ describe('CardDetailView (F2-f S7)', () => {
   it('renders modal heading as h2 inside the wrapper', async () => {
     await renderView({ presentation: 'modal', card: cardDetail });
     expect(screen.getByRole('heading', { level: 2, name: cardDetail.name })).toBeVisible();
+  });
+});
+
+// Owner feedback 2026-12-10 S8: the sheet fits the window, spaced, with its image, printing
+// thumbnails and the related cards as a banner at the bottom.
+describe('card detail layout (owner feedback 2026-12-10 S8)', () => {
+  const css = readCss(join(SRC_DIR, 'catalog/CardDetailView.module.css'));
+  const historyCss = readCss(join(SRC_DIR, 'catalog/CardPriceHistory.module.css'));
+
+  it('follows the width of the sheet (container), never the window', () => {
+    expect(declsFor(css, '.page')).toContainEqual({ prop: 'container-type', value: 'inline-size' });
+    const columnRules = rules(css).filter((rule) =>
+      rule.decls.some((decl) => decl.prop === 'grid-template-columns'),
+    );
+    expect(columnRules.length).toBeGreaterThan(1);
+    for (const rule of columnRules) {
+      expect(rule.atRules.some((at) => at.startsWith('media'))).toBe(false);
+    }
+  });
+
+  it('no column grows past its track, so no box overlaps another', () => {
+    for (const rule of rules(css)) {
+      for (const decl of rule.decls.filter((d) => d.prop === 'grid-template-columns')) {
+        // a bare `1fr` is `minmax(auto, 1fr)`: a wide child (the chart) widens the column
+        expect(decl.value.replaceAll('minmax(0, 1fr)', '')).not.toMatch(/\b1fr\b/);
+      }
+    }
+    for (const column of ['.columnA', '.columnB', '.columnC']) {
+      expect(declsFor(css, column)).toContainEqual({ prop: 'min-width', value: '0' });
+    }
+    // the price chart shrinks to its column instead of pushing it
+    expect(declsFor(historyCss, '.section')).toContainEqual({ prop: 'min-width', value: '0' });
+    expect(declsFor(historyCss, '.chart svg')).toContainEqual({ prop: 'max-width', value: '100%' });
+  });
+
+  it('shows the card image at the full width of its column', async () => {
+    await renderView({ presentation: 'modal', card: cardDetail });
+    expect(declsFor(css, '.imageWrap')).not.toContainEqual({ prop: 'display', value: 'flex' });
+    expect(declsFor(css, '.imageWrap > *')).toContainEqual({ prop: 'width', value: '100%' });
+    const wrap = document.querySelector(`.${styles.imageWrap}`)!;
+    const image = wrap.querySelector('img')!;
+    expect(image).toHaveAttribute('src', cardDetail.image_src);
+    expect(image.parentElement).toHaveAttribute('data-shape', 'portrait');
+    expect(wrap.closest(`.${styles.columnA}`)).not.toBeNull();
+  });
+
+  it('shows a battlefield in a landscape box', async () => {
+    await renderView({
+      presentation: 'modal',
+      card: { ...cardDetail, type: 'Battlefield', supertype: null, types: ['Battlefield'] },
+    });
+    const wrap = document.querySelector(`.${styles.imageWrap}`)!;
+    expect(wrap.querySelector('img')!.parentElement).toHaveAttribute('data-shape', 'landscape');
+  });
+
+  it('shows a small image of each other printing beside its name', async () => {
+    await renderView({ presentation: 'modal', card: cardDetail });
+    expect(declsFor(css, '.printingThumb')).toContainEqual({ prop: 'width', value: '36px' });
+    expect(declsFor(css, '.printingThumb')).toContainEqual({ prop: 'flex', value: 'none' });
+    const link = screen.getByRole('link', { name: 'OGS · #12, Rare' });
+    const thumb = link.querySelector(`.${styles.printingThumb}`)!;
+    expect(thumb.querySelector('img')).toHaveAttribute(
+      'src',
+      '/riftbound/media/cards/ogs_thumbs/ogs_12.png',
+    );
+    // the thumbnail comes before the name
+    expect(
+      thumb.compareDocumentPosition(within(link).getByText('OGS · #12')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('hovering a printing thumbnail shows that printing bigger', async () => {
+    setHover(true);
+    await renderView({ presentation: 'modal', card: cardDetail });
+    const link = screen.getByRole('link', { name: 'OGS · #12, Rare' });
+    fireEvent.mouseEnter(link.querySelector(`.${styles.printingThumb}`)!);
+    const zoom = screen.getByTestId('card-zoom');
+    expect(zoom).toHaveAttribute('aria-hidden', 'true');
+    expect(zoom.querySelector('img')).toHaveAttribute(
+      'src',
+      '/riftbound/media/cards/ogs/ogs_12.png',
+    );
+  });
+
+  it('puts the related cards in a banner across the bottom of the sheet', async () => {
+    await renderView({ presentation: 'modal', card: cardDetail });
+    const grid = document.querySelector('[data-presentation="modal"]')!;
+    const related = screen.getByRole('region', { name: 'Related cards' });
+    expect(related.parentElement).toBe(grid);
+    expect(grid.lastElementChild).toBe(related);
+    expect(declsFor(css, '.related')).toContainEqual({ prop: 'grid-column', value: '1 / -1' });
+    expect(declsFor(css, '.relatedStrip')).toContainEqual({ prop: 'display', value: 'flex' });
+    expect(declsFor(css, '.relatedStrip')).toContainEqual({ prop: 'overflow-x', value: 'auto' });
+    const tiles = within(related).getAllByRole('link');
+    expect(tiles.map((tile) => tile.getAttribute('href'))).toEqual([
+      '/cards/OGN/80',
+      '/cards/OGN/81',
+    ]);
+  });
+
+  it('says the related cards come from the decks, or from the tags when no deck has it', async () => {
+    const { unmount } = await renderView({ presentation: 'modal', card: cardDetail });
+    const related = screen.getByRole('region', { name: 'Related cards' });
+    expect(within(related).getByText('Cards you play with this one in your decks.')).toBeVisible();
+    unmount();
+    await renderView({ presentation: 'modal', card: { ...cardDetail, related_source: 'tags' } });
+    expect(screen.getByText('Cards that share a tag with this one.')).toBeVisible();
+  });
+
+  it('is axe clean', async () => {
+    setHover(true);
+    const { container } = await renderView({ presentation: 'modal', card: cardDetail });
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
