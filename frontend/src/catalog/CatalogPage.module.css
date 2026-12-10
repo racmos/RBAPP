@@ -24,18 +24,12 @@
     gap: var(--gap);
   }
 
-  /* The side columns are as wide as their panels (280 and 380 px), so a folded panel gives its
-     width to the results (owner feedback S23). */
+  /* The filters column is as wide as its panel, so folding it gives its width to the results
+     (owner feedback S23). No preview column: the grid fills the rest (feedback 2026-12-10 S1). */
   @media (min-width: 1240px) {
     .layout {
       grid-template-columns: auto minmax(0, 1fr);
       align-items: start;
-    }
-  }
-
-  @media (min-width: 1600px) {
-    .layout[data-wide='true'] {
-      grid-template-columns: auto minmax(0, 1fr) auto;
     }
   }
 
@@ -92,6 +86,23 @@
     }
   }
 
+  /* Battlefields are landscape boxes, so their columns are wider (S3, L2). From 860 px the page
+     sets the columns from the cards per row (S7). */
+  .grid[data-shape='landscape'] {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+
+  .battlefields {
+    margin-top: 28px;
+  }
+
+  .sectionTitle {
+    margin: 0 0 12px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
   .tile {
     display: flex;
     flex-direction: column;
@@ -120,13 +131,9 @@
     border-color: var(--accent);
   }
 
-  .tile[aria-pressed='true'] {
-    border-color: var(--accent);
-    outline: 1px solid var(--accent);
-  }
-
   .tileImage {
     position: relative;
+    flex-shrink: 0;
   }
 
   .ownedBadge {
@@ -168,71 +175,6 @@
     justify-content: space-between;
     gap: 6px;
     margin-top: auto;
-  }
-
-  .list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: var(--panel-1);
-    color: var(--text);
-    text-decoration: none;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .row:hover {
-    outline: 1px solid var(--accent);
-  }
-
-  .row[aria-pressed='true'] {
-    border-color: var(--accent);
-    outline: 1px solid var(--accent);
-  }
-
-  .row img {
-    width: 40px;
-    height: auto;
-    border-radius: var(--radius-sm);
-  }
-
-  .rowMain {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-    flex: 1;
-  }
-
-  .rowName {
-    font-weight: 600;
-    font-size: 14px;
-  }
-
-  .rowMeta {
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .rowPips {
-    flex-shrink: 0;
-  }
-
-  .rowOwned {
-    font-size: 13px;
-    font-weight: 600;
   }
 
   .skeletonTile {

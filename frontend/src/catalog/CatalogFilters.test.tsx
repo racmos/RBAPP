@@ -12,6 +12,29 @@ function signedInApi() {
   server.use(http.get(`${API}/auth/session`, () => signedInSession()));
 }
 
+/** The sidebar groups start collapsed (S12): a stored choice opens them all. */
+function openAllGroups() {
+  window.localStorage.setItem(
+    'rb_cards_facets',
+    JSON.stringify([
+      'set',
+      'domain',
+      'type',
+      'supertype',
+      'rarity',
+      'energy',
+      'power',
+      'might',
+      'price',
+      'owned',
+      'banned',
+      'base',
+      'text',
+      'tags',
+    ]),
+  );
+}
+
 describe('CatalogFilters (F2-i S1)', () => {
   it('opens the filter sheet below 1240 px; groups are not collapsible there', async () => {
     signedInApi();
@@ -35,23 +58,54 @@ describe('CatalogFilters (F2-i S1)', () => {
     expect(sidebar).toHaveTextContent('Set');
   });
 
-  it('collapses sidebar groups with aria-expanded and remembers the state', async () => {
+  // Owner feedback 2026-12-10 S12: the groups start collapsed.
+  it('starts with every sidebar group collapsed', async () => {
+    signedInApi();
+    await renderApp({ path: '/cards', width: 1280 });
+    await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    const sidebar = screen.getByTestId('catalog-sidebar');
+    const toggles = within(sidebar)
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-controls') && button.textContent !== '');
+    const groups = toggles.filter((button) => GROUP_TITLES.includes(button.textContent ?? ''));
+    expect(groups.length).toBe(GROUP_TITLES.length - 1); // the base switch has no toggle
+    for (const toggle of groups) expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(sidebar).queryByRole('checkbox', { name: /Origins/ })).toBeNull();
+  });
+
+  it('opens and closes a sidebar group with aria-expanded and remembers the state', async () => {
     signedInApi();
     await renderApp({ path: '/cards', width: 1280 });
     await screen.findByRole('link', { name: /Ayla/ }, LONG);
     const setButton = screen.getByRole('button', { name: 'Set' });
-    expect(setButton).toHaveAttribute('aria-expanded', 'true');
+    expect(setButton).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(setButton);
+    await waitFor(() => expect(setButton).toHaveAttribute('aria-expanded', 'true'));
+    expect(JSON.parse(window.localStorage.getItem('rb_cards_facets')!)).toEqual(['set']);
     await userEvent.click(setButton);
     await waitFor(() => expect(setButton).toHaveAttribute('aria-expanded', 'false'));
-    expect(JSON.parse(window.localStorage.getItem('rb_cards_facets')!)).not.toContain('set');
+    expect(JSON.parse(window.localStorage.getItem('rb_cards_facets')!)).toEqual([]);
   });
 
-  it('treats invalid rb_cards_facets as all open', async () => {
-    window.localStorage.setItem('rb_cards_facets', 'not-json');
+  it('a stored choice wins over the collapsed default', async () => {
+    window.localStorage.setItem('rb_cards_facets', JSON.stringify(['set', 'rarity']));
     signedInApi();
     await renderApp({ path: '/cards', width: 1280 });
     await screen.findByRole('link', { name: /Ayla/ }, LONG);
     expect(screen.getByRole('button', { name: 'Set' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Rarity' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Domain' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+  });
+
+  it('treats invalid rb_cards_facets as all collapsed', async () => {
+    window.localStorage.setItem('rb_cards_facets', 'not-json');
+    signedInApi();
+    await renderApp({ path: '/cards', width: 1280 });
+    await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    expect(screen.getByRole('button', { name: 'Set' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('shows one "Clear filters", in the active filters row, not in the sidebar (S24 r)', async () => {
@@ -131,6 +185,7 @@ const GROUP_TITLES = [
 
 describe('CatalogFilters headings (owner feedback S18 g)', () => {
   it('shows one heading per sidebar group and keeps every control named', async () => {
+    openAllGroups();
     signedInApi();
     await renderApp({ path: '/cards', width: 1280 });
     await screen.findByRole('link', { name: /Ayla/ }, LONG);
@@ -196,6 +251,7 @@ describe('CatalogFilters numeric ranges', () => {
 
 describe('CatalogFilters set order (owner feedback S19)', () => {
   it('lists the sets newest first and the sets without a date last', async () => {
+    openAllGroups();
     signedInApi();
     server.use(
       http.get(`${API}/meta/game`, () =>

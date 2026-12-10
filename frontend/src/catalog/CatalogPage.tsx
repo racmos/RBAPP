@@ -2,7 +2,14 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { CardListParams, CardSummary } from '@/api/types';
-import { BanBadge, CardImage, DomainPips, PriceTag, RarityDot } from '@/components/card';
+import {
+  BanBadge,
+  CardHoverZoom,
+  CardImage,
+  DomainPips,
+  PriceTag,
+  cardShape,
+} from '@/components/card';
 import { Button } from '@/components/ui/Button';
 import { FilterChip } from '@/components/ui/FilterChip';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -16,14 +23,21 @@ import { up } from '@/lib/breakpoints';
 import { readStorage, removeStorage, writeStorage } from '@/lib/storage';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { CatalogFilters } from './CatalogFilters';
-import { CatalogPreview } from './CatalogPreview';
 import { CatalogTable } from './CatalogTable';
-import { CatalogToolbar } from './CatalogToolbar';
+import {
+  CatalogToolbar,
+  DEFAULT_COLUMNS,
+  MAX_COLUMNS,
+  MIN_COLUMNS,
+  type CatalogView,
+} from './CatalogToolbar';
 import type { CardDetailOutletContext } from './context';
 import {
   DEFAULT_DIR,
   DEFAULT_PAGE,
+  DEFAULT_PER_PAGE,
   DEFAULT_SORT,
+  type CatalogPerPage,
   parseCatalogSearch,
   serializeCatalogParams,
   withChange,
@@ -35,16 +49,24 @@ import styles from './CatalogPage.module.css';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const VIEW_STORAGE_KEY = 'rb_cards_view';
+const COLUMNS_STORAGE_KEY = 'rb_cards_cols';
 const SCROLL_STORAGE_KEY = 'rb_cards_scroll';
-type ViewMode = 'grid' | 'list' | 'table';
 
-function readView(): ViewMode {
-  const stored = readStorage(VIEW_STORAGE_KEY);
-  return stored === 'list' || stored === 'table' ? stored : 'grid';
+/** Grid or table; the old List view (and anything else) opens the grid (feedback 2026-12-10 S5). */
+function readView(): CatalogView {
+  return readStorage(VIEW_STORAGE_KEY) === 'table' ? 'table' : 'grid';
 }
 
-function writeView(view: ViewMode): void {
+function writeView(view: CatalogView): void {
   writeStorage(VIEW_STORAGE_KEY, view);
+}
+
+/** Cards per row of the grid from 860 px (S7): a stored 1-8, else 6. */
+function readColumns(): number {
+  const stored = Number(readStorage(COLUMNS_STORAGE_KEY) ?? '');
+  return Number.isInteger(stored) && stored >= MIN_COLUMNS && stored <= MAX_COLUMNS
+    ? stored
+    : DEFAULT_COLUMNS;
 }
 
 function scrollKey(search: string): string {
@@ -64,7 +86,7 @@ function useCatalogParams() {
     [current, go],
   );
 
-  return [params, setParams, current, go] as const;
+  return [params, setParams] as const;
 }
 
 export function CatalogPage() {
@@ -73,18 +95,17 @@ export function CatalogPage() {
 
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
   const { setId } = useParams<{ setId?: string; cardId?: string }>();
   const isMd = useMediaQuery(up('md'));
   const isXl = useMediaQuery(up('xl'));
-  const isWide = useMediaQuery(up('2xl'));
-  const [params, setParams, currentSearch, goSearch] = useCatalogParams();
+  const [params, setParams] = useCatalogParams();
   const metaQuery = useGameMeta();
   const listQuery = useCardList(params);
   const resultsRef = useRef<HTMLHeadingElement>(null);
 
   const [filterOpen, setFilterOpen] = useState(false);
-  const [view, setView] = useState<ViewMode>(readView());
+  const [view, setView] = useState<CatalogView>(readView);
+  const [columns, setColumns] = useState<number>(readColumns);
 
   // Scroll restoration: save before leaving to a detail page, restore when back.
   useEffect(() => {
@@ -104,7 +125,7 @@ export function CatalogPage() {
   const total = listData?.meta?.total ?? 0;
   const pages = listData?.meta?.pages ?? 0;
   const page = listData?.meta?.page ?? params.page ?? DEFAULT_PAGE;
-  const perPage = listData?.meta?.per_page ?? params.per_page ?? 48;
+  const perPage = (params.per_page ?? DEFAULT_PER_PAGE) as CatalogPerPage;
   const facets = listData?.meta?.facets ?? {};
   const items = useMemo(() => listData?.data.items ?? [], [listData]);
 
@@ -141,12 +162,17 @@ export function CatalogPage() {
   const context: CardDetailOutletContext =
     setId && isMd ? { presentation: 'modal', siblings, onClose } : { presentation: 'page' };
 
-  const handleViewChange = (value: ViewMode) => {
+  const handleViewChange = (value: CatalogView) => {
     setView(value);
     writeView(value);
   };
 
-  const handlePerPageChange = (nextPerPage: 48 | 96 | 192) => {
+  const handleColumnsChange = (value: number) => {
+    setColumns(value);
+    writeStorage(COLUMNS_STORAGE_KEY, String(value));
+  };
+
+  const handlePerPageChange = (nextPerPage: CatalogPerPage) => {
     setParams({ per_page: nextPerPage });
   };
 
@@ -186,31 +212,11 @@ export function CatalogPage() {
     });
   };
 
-  // Wide preview selection.
-  const selectedParam = searchParams.get('selected');
-  const selectedKey = useMemo(() => {
-    if (!isWide || view === 'table') return null;
-    const found = items.find((card) => card.key === selectedParam);
-    return found?.key ?? items[0]?.key ?? null;
-  }, [items, selectedParam, isWide, view]);
-
-  const selectedCard = useMemo(
-    () => (selectedKey ? (items.find((card) => card.key === selectedKey) ?? null) : null),
-    [items, selectedKey],
-  );
-
-  const handleSelectCard = useCallback(
-    (card: CardSummary) => {
-      const next = currentSearch();
-      next.set('selected', card.key);
-      goSearch(next.toString(), { replace: true });
-    },
-    [currentSearch, goSearch],
-  );
-
   const showCatalog = !setId || isMd;
-  const effectiveView: 'grid' | 'list' | 'table' =
-    view === 'table' && isMd ? 'table' : view === 'list' ? 'list' : 'grid';
+  // The table needs 860 px; below, a stored table view shows the grid.
+  const effectiveView: CatalogView = view === 'table' && isMd ? 'table' : 'grid';
+  // Cards per row from 860 px (S7); below, the grid fills the width by itself.
+  const gridColumns = isMd ? columns : undefined;
 
   return (
     <>
@@ -229,10 +235,7 @@ export function CatalogPage() {
             }
           />
 
-          <div
-            className={styles.layout}
-            data-wide={isWide && effectiveView !== 'table' ? 'true' : undefined}
-          >
+          <div className={styles.layout}>
             {isXl && (
               <CatalogFilters
                 mode="sidebar"
@@ -255,14 +258,20 @@ export function CatalogPage() {
                 showPageSize={isXl}
                 sort={params.sort ?? DEFAULT_SORT}
                 dir={params.dir ?? DEFAULT_DIR}
-                view={view}
-                perPage={perPage as 48 | 96 | 192}
+                view={effectiveView}
+                perPage={perPage}
                 tableEnabled={isMd}
+                columns={columns}
                 onOpenFilters={() => setFilterOpen(true)}
                 onSortChange={(sort) => setParams({ sort })}
                 onDirChange={(dir) => setParams({ dir })}
                 onViewChange={handleViewChange}
                 onPerPageChange={handlePerPageChange}
+                onColumnsChange={
+                  gridColumns !== undefined && effectiveView === 'grid'
+                    ? handleColumnsChange
+                    : undefined
+                }
               />
 
               <ActiveFilters
@@ -315,23 +324,12 @@ export function CatalogPage() {
                         onSort={(sort, dir) => setParams({ sort, dir })}
                         isWide={isXl}
                       />
-                    ) : effectiveView === 'grid' ? (
+                    ) : (
                       <CardGrid
                         items={items}
                         search={location.search}
                         onBeforeNavigate={saveScroll}
-                        selectable={isWide}
-                        selectedKey={selectedCard?.key ?? null}
-                        onSelect={handleSelectCard}
-                      />
-                    ) : (
-                      <CardList
-                        items={items}
-                        search={location.search}
-                        onBeforeNavigate={saveScroll}
-                        selectable={isWide}
-                        selectedKey={selectedCard?.key ?? null}
-                        onSelect={handleSelectCard}
+                        columns={gridColumns}
                       />
                     )}
                     {pages > 1 && (
@@ -343,10 +341,6 @@ export function CatalogPage() {
                 )}
               </section>
             </div>
-
-            {isWide && effectiveView !== 'table' && (
-              <CatalogPreview card={selectedCard} items={items} search={location.search} />
-            )}
           </div>
 
           {!isXl && (
@@ -607,178 +601,98 @@ type CardGridProps = {
   items: CardSummary[];
   search: string;
   onBeforeNavigate: () => void;
-  selectable?: boolean;
-  selectedKey?: string | null;
-  onSelect?: (card: CardSummary) => void;
+  /** Cards per row (from 860 px); `undefined` lets the grid fill the width by itself. */
+  columns?: number;
 };
 
-function CardGrid({
-  items,
-  search,
-  onBeforeNavigate,
-  selectable,
-  selectedKey,
-  onSelect,
-}: CardGridProps) {
+/** A battlefield is printed sideways: a landscape box, and a section of its own (S3, L2). */
+function isBattlefield(card: CardSummary): boolean {
+  return cardShape(card) === 'landscape';
+}
+
+function CardGrid({ items, search, onBeforeNavigate, columns }: CardGridProps) {
   const { t } = useTranslation('cards');
+  const headingId = useId();
+  const cards = items.filter((card) => !isBattlefield(card));
+  const battlefields = items.filter(isBattlefield);
+  // A landscape card is about as wide as 88/63 portrait cards.
+  const landscapeColumns =
+    columns === undefined ? undefined : Math.max(1, Math.round((columns * 63) / 88));
+  const template = (count: number | undefined) =>
+    count === undefined ? undefined : { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` };
+
+  const tiles = (list: CardSummary[]) =>
+    list.map((card) => (
+      <li key={card.key}>
+        <CardTile card={card} search={search} onBeforeNavigate={onBeforeNavigate} />
+      </li>
+    ));
+
   return (
-    <ul className={styles.grid} aria-label={t('catalog.results')} data-view="grid">
-      {items.map((card) => {
-        const isSelected = selectable && selectedKey === card.key;
-        return (
-          <li key={card.key}>
-            {selectable ? (
-              <button
-                type="button"
-                className={styles.tile}
-                aria-pressed={isSelected}
-                onClick={() => onSelect?.(card)}
-              >
-                <div className={styles.tileImage}>
-                  <CardImage card={card} size="tile" decorative />
-                  {card.owned.total > 0 && (
-                    <span className={styles.ownedBadge} aria-hidden="true">
-                      ×{card.owned.total}
-                    </span>
-                  )}
-                  {card.owned.total > 0 && (
-                    <span className="sr-only">
-                      {t('catalog.owned', { count: card.owned.total })}
-                    </span>
-                  )}
-                  <span className={styles.banBadge}>
-                    <BanBadge bans={card.bans} variant="compact" />
-                  </span>
-                </div>
-                <span className={styles.tileName}>{card.name}</span>
-                <span className={styles.tileId}>
-                  {card.set_id} · #{card.card_id}
-                </span>
-                <div className={styles.tileFooter}>
-                  <DomainPips domains={card.domains} size={16} />
-                  <PriceTag price={card.price} size="sm" />
-                </div>
-              </button>
-            ) : (
-              <Link
-                className={styles.tile}
-                to={{ pathname: `/cards/${card.set_id}/${card.card_id}`, search }}
-                onClick={onBeforeNavigate}
-              >
-                <div className={styles.tileImage}>
-                  <CardImage card={card} size="tile" decorative />
-                  {card.owned.total > 0 && (
-                    <span className={styles.ownedBadge} aria-hidden="true">
-                      ×{card.owned.total}
-                    </span>
-                  )}
-                  {card.owned.total > 0 && (
-                    <span className="sr-only">
-                      {t('catalog.owned', { count: card.owned.total })}
-                    </span>
-                  )}
-                  <span className={styles.banBadge}>
-                    <BanBadge bans={card.bans} variant="compact" />
-                  </span>
-                </div>
-                <span className={styles.tileName}>{card.name}</span>
-                <span className={styles.tileId}>
-                  {card.set_id} · #{card.card_id}
-                </span>
-                <div className={styles.tileFooter}>
-                  <DomainPips domains={card.domains} size={16} />
-                  <PriceTag price={card.price} size="sm" />
-                </div>
-              </Link>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      {cards.length > 0 && (
+        <ul
+          className={styles.grid}
+          aria-label={t('catalog.results')}
+          data-view="grid"
+          style={template(columns)}
+        >
+          {tiles(cards)}
+        </ul>
+      )}
+      {battlefields.length > 0 && (
+        <section className={styles.battlefields} aria-labelledby={headingId}>
+          <h3 id={headingId} className={styles.sectionTitle}>
+            {t('catalog.battlefields')}
+          </h3>
+          <ul className={styles.grid} data-shape="landscape" style={template(landscapeColumns)}>
+            {tiles(battlefields)}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
 
-function CardList({
-  items,
-  search,
-  onBeforeNavigate,
-  selectable,
-  selectedKey,
-  onSelect,
-}: CardGridProps) {
-  const { t } = useTranslation('cards');
-  const { typeLabel } = useEnumLabel();
+type CardTileProps = {
+  card: CardSummary;
+  search: string;
+  onBeforeNavigate: () => void;
+};
 
+/** A link to the card detail (S1); hovering the image shows it bigger (S2). */
+function CardTile({ card, search, onBeforeNavigate }: CardTileProps) {
+  const { t } = useTranslation('cards');
+  const shape = cardShape(card);
   return (
-    <ul className={styles.list} aria-label={t('catalog.results')} data-view="list">
-      {items.map((card) => {
-        const isSelected = selectable && selectedKey === card.key;
-        return (
-          <li key={card.key}>
-            {selectable ? (
-              <button
-                type="button"
-                className={styles.row}
-                aria-pressed={isSelected}
-                onClick={() => onSelect?.(card)}
-              >
-                <CardImage card={card} size="thumb" decorative />
-                <div className={styles.rowMain}>
-                  <span className={styles.rowName}>{card.name}</span>
-                  <span className={styles.rowMeta}>
-                    {card.set_id} · #{card.card_id} ·{' '}
-                    {typeLabel(card.supertype, card.type, card.types)}
-                  </span>
-                </div>
-                <div className={styles.rowPips}>
-                  <DomainPips domains={card.domains} size={16} />
-                </div>
-                <RarityDot rarity={card.rarity} />
-                <PriceTag price={card.price} size="sm" trend="7d" />
-                {card.owned.total > 0 && (
-                  <span
-                    className={styles.rowOwned}
-                    aria-label={t('catalog.owned', { count: card.owned.total })}
-                  >
-                    ×{card.owned.total}
-                  </span>
-                )}
-                <BanBadge bans={card.bans} variant="compact" />
-              </button>
-            ) : (
-              <Link
-                className={styles.row}
-                to={{ pathname: `/cards/${card.set_id}/${card.card_id}`, search }}
-                onClick={onBeforeNavigate}
-              >
-                <CardImage card={card} size="thumb" decorative />
-                <div className={styles.rowMain}>
-                  <span className={styles.rowName}>{card.name}</span>
-                  <span className={styles.rowMeta}>
-                    {card.set_id} · #{card.card_id} ·{' '}
-                    {typeLabel(card.supertype, card.type, card.types)}
-                  </span>
-                </div>
-                <div className={styles.rowPips}>
-                  <DomainPips domains={card.domains} size={16} />
-                </div>
-                <RarityDot rarity={card.rarity} />
-                <PriceTag price={card.price} size="sm" trend="7d" />
-                {card.owned.total > 0 && (
-                  <span
-                    className={styles.rowOwned}
-                    aria-label={t('catalog.owned', { count: card.owned.total })}
-                  >
-                    ×{card.owned.total}
-                  </span>
-                )}
-                <BanBadge bans={card.bans} variant="compact" />
-              </Link>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <Link
+      className={styles.tile}
+      to={{ pathname: `/cards/${card.set_id}/${card.card_id}`, search }}
+      onClick={onBeforeNavigate}
+    >
+      <CardHoverZoom card={card} shape={shape} className={styles.tileImage}>
+        <CardImage card={card} size="tile" shape={shape} decorative />
+        {card.owned.total > 0 && (
+          <span className={styles.ownedBadge} aria-hidden="true">
+            ×{card.owned.total}
+          </span>
+        )}
+        {card.owned.total > 0 && (
+          <span className="sr-only">{t('catalog.owned', { count: card.owned.total })}</span>
+        )}
+        <span className={styles.banBadge}>
+          <BanBadge bans={card.bans} variant="compact" />
+        </span>
+      </CardHoverZoom>
+      <span className={styles.tileName}>{card.name}</span>
+      <span className={styles.tileId}>
+        {card.set_id} · #{card.card_id}
+      </span>
+      <div className={styles.tileFooter}>
+        <DomainPips domains={card.domains} size={16} />
+        <PriceTag price={card.price} size="sm" />
+      </div>
+    </Link>
   );
 }
 

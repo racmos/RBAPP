@@ -56,4 +56,34 @@
   .dirDesc {
     transform: rotate(90deg);
   }
+
+  .perRow {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* The look of a Field label (Sort by, Per page). */
+  .perRowLabel {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .perRowControls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+  }
+
+  .perRowRange {
+    width: 140px;
+    accent-color: var(--accent);
+  }
+
+  .perRowNumber {
+    width: 64px;
+    font-variant-numeric: tabular-nums;
+  }
 }

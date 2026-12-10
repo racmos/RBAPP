@@ -71,11 +71,26 @@ class TestQueryValidation:
         assert body['message'] == 'Invalid query parameters'
         assert body['details'] == [{
             'field': 'per_page',
-            'message': 'Input should be less than or equal to 192',
+            'message': 'Input should be less than or equal to 200',
             'type': 'less_than_equal',
             'code': 'out_of_range',
-            'params': {'max': 192},
+            'params': {'max': 200},
         }]
+
+    def test_per_page_200_is_accepted(self, authenticated_client):
+        # Owner feedback 2026-12-10 S4: the Cards page offers 50, 100 and 200 per page.
+        resp = authenticated_client.get(URL, query_string={'per_page': 200})
+        assert resp.status_code == 200
+        assert resp.get_json()['meta']['per_page'] == 200
+
+    def test_per_page_201_is_out_of_range(self, authenticated_client):
+        resp = authenticated_client.get(URL, query_string={'per_page': 201})
+        body = resp.get_json()
+        assert resp.status_code == 400
+        assert body['code'] == 'validation_error'
+        assert body['details'][0]['field'] == 'per_page'
+        assert body['details'][0]['code'] == 'out_of_range'
+        assert body['details'][0]['params'] == {'max': 200}
 
     def test_sort_popularity_is_invalid_value(self, authenticated_client):
         resp = authenticated_client.get(URL, query_string={'sort': 'popularity'})
@@ -95,7 +110,7 @@ class TestQueryValidation:
         assert body['success'] is True
         meta = body['meta']
         assert meta['page'] == 1
-        assert meta['per_page'] == 48
+        assert meta['per_page'] == 50
         assert meta['total'] == 6
         assert meta['pages'] == 1
         assert len(body['data']['items']) == 6

@@ -3,7 +3,10 @@ import type { CardListParams, CardListSort } from '@/api/types';
 export const DEFAULT_SORT: CardListSort = 'number';
 export const DEFAULT_DIR: 'asc' | 'desc' = 'asc';
 export const DEFAULT_PAGE = 1;
-export const DEFAULT_PER_PAGE = 48 as const;
+/** The page sizes of the Cards page (owner feedback 2026-12-10 S4). */
+export const PER_PAGE_OPTIONS = [50, 100, 200] as const;
+export type CatalogPerPage = (typeof PER_PAGE_OPTIONS)[number];
+export const DEFAULT_PER_PAGE: CatalogPerPage = 50;
 
 const VALID_SORTS = new Set<CardListSort>([
   'number',
@@ -17,7 +20,7 @@ const VALID_SORTS = new Set<CardListSort>([
   'might',
 ]);
 
-const VALID_PER_PAGE = new Set<number>([48, 96, 192]);
+const VALID_PER_PAGE = new Set<number>(PER_PAGE_OPTIONS);
 
 const KEY_ORDER: (keyof CardListParams)[] = [
   'q',
@@ -84,9 +87,9 @@ function readPage(value: string | null): number {
   return readInt(value, 1, 10_000) ?? DEFAULT_PAGE;
 }
 
-function readPerPage(value: string | null): 48 | 96 | 192 {
-  const parsed = readInt(value, 1, 192);
-  if (parsed !== undefined && VALID_PER_PAGE.has(parsed)) return parsed as 48 | 96 | 192;
+function readPerPage(value: string | null): CatalogPerPage {
+  const parsed = readInt(value, 1, 200);
+  if (parsed !== undefined && VALID_PER_PAGE.has(parsed)) return parsed as CatalogPerPage;
   return DEFAULT_PER_PAGE;
 }
 

@@ -50,16 +50,16 @@ export type CatalogFiltersProps = {
   isBusy?: boolean;
 };
 
+/** The open sidebar groups: the stored choice, else none (collapsed, feedback 2026-12-10 S12). */
 function readOpenGroups(): GroupId[] {
-  const all = [...GROUP_IDS];
   try {
     const raw = readStorage(FACET_STORAGE_KEY);
-    if (!raw) return all;
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return all;
-    return all.filter((id) => parsed.includes(id));
+    if (!Array.isArray(parsed)) return [];
+    return GROUP_IDS.filter((id) => parsed.includes(id));
   } catch {
-    return all;
+    return [];
   }
 }
 

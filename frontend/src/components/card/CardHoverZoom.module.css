@@ -1,0 +1,21 @@
+@layer components {
+  .anchor {
+    display: block;
+  }
+
+  /* Over everything, never in the way of the pointer, so leaving the image closes it. */
+  .zoom {
+    position: fixed;
+    z-index: 60;
+    pointer-events: none;
+    border-radius: 14px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  }
+
+  /* A touch screen never shows it, even if a tap fires a mouse event. */
+  @media (hover: none) {
+    .zoom {
+      display: none;
+    }
+  }
+}

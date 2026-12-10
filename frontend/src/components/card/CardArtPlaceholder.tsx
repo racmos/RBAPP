@@ -13,6 +13,8 @@ type CardArtPlaceholderCard = Pick<
 type CardArtPlaceholderProps = {
   card: CardArtPlaceholderCard;
   decorative?: boolean;
+  /** The box shape (`CardImage` passes its own; battlefields are landscape). */
+  shape?: 'portrait' | 'landscape';
   className?: string;
 };
 
@@ -36,7 +38,12 @@ function placeholderBackground(domains: string[]): string {
   return `radial-gradient(120% 130% at 30% 12%, ${shadeHex(d0, 38)}, ${shadeHex(d0, -30)})`;
 }
 
-export function CardArtPlaceholder({ card, decorative, className }: CardArtPlaceholderProps) {
+export function CardArtPlaceholder({
+  card,
+  decorative,
+  shape = 'portrait',
+  className,
+}: CardArtPlaceholderProps) {
   const { typeLabel } = useEnumLabel();
   const domains = card.domains.length > 0 ? card.domains : ['Colorless'];
   const firstDomain = domains[0];
@@ -51,6 +58,7 @@ export function CardArtPlaceholder({ card, decorative, className }: CardArtPlace
     <div
       className={[styles.box, className].filter(Boolean).join(' ')}
       style={{ background: placeholderBackground(card.domains) }}
+      data-shape={shape}
       {...rootProps}
     >
       <div className={styles.gloss} />

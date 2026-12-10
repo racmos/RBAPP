@@ -1,7 +1,8 @@
 /**
  * matchMedia mock for jsdom. It evaluates `min-width` / `max-width` clauses (joined with
  * `and`) against a width set by `setViewport`, and `display-mode` against the mode set by
- * `setDisplayMode` (a browser tab by default); any other media feature does not match.
+ * `setDisplayMode` (a browser tab by default), and `hover` against the pointer set by `setHover`
+ * (a touch screen without hover by default); any other media feature does not match.
  */
 const DEFAULT_WIDTH = 1280;
 
@@ -15,15 +16,19 @@ type Entry = {
 
 let width = DEFAULT_WIDTH;
 let displayMode = 'browser';
+let canHover = false;
 const subscribed = new Set<Entry>();
 
 const CLAUSE = /^\(\s*(min|max)-width\s*:\s*([\d.]+)px\s*\)$/;
 const DISPLAY_MODE = /^\(\s*display-mode\s*:\s*([\w-]+)\s*\)$/;
+const HOVER = /^\(\s*hover\s*:\s*(hover|none)\s*\)$/;
 
 function evaluate(media: string): boolean {
   return media.split(/\s+and\s+/).every((part) => {
     const mode = DISPLAY_MODE.exec(part.trim());
     if (mode) return mode[1] === displayMode;
+    const hover = HOVER.exec(part.trim());
+    if (hover) return hover[1] === (canHover ? 'hover' : 'none');
     const match = CLAUSE.exec(part.trim());
     if (!match) return false;
     const limit = Number(match[2]);
@@ -100,9 +105,16 @@ export function setDisplayMode(next: 'browser' | 'standalone'): void {
   notify();
 }
 
+/** `true` for a mouse or trackpad that can hover, `false` for a touch screen. */
+export function setHover(next: boolean): void {
+  canHover = next;
+  notify();
+}
+
 /** Back to the default desktop width and no live subscriptions. */
 export function resetViewport(): void {
   subscribed.clear();
   displayMode = 'browser';
+  canHover = false;
   setViewport(DEFAULT_WIDTH);
 }

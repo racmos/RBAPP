@@ -1,7 +1,7 @@
 @layer components {
   .box {
     position: relative;
-    aspect-ratio: 352 / 492;
+    aspect-ratio: 63 / 88;
     border-radius: 11px;
     container-type: inline-size;
     overflow: hidden;

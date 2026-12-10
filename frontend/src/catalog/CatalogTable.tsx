@@ -1,7 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { CardListSort, CardSummary } from '@/api/types';
-import { BanBadge, CardImage, DomainPips, PriceTag, RarityDot } from '@/components/card';
+import {
+  BanBadge,
+  CardHoverZoom,
+  CardImage,
+  DomainPips,
+  PriceTag,
+  RarityDot,
+  cardShape,
+} from '@/components/card';
 import { useEnumLabel } from '@/i18n';
 import { formatMoney } from '@/lib/format';
 import { TableScroll } from '@/components/ui/TableScroll';
@@ -72,8 +80,19 @@ export function CatalogTable({ items, sort, dir, onSort, isWide }: CatalogTableP
 
   const renderCell = (column: ColumnDef, card: CardSummary) => {
     switch (column.key) {
-      case 'image':
-        return <CardImage card={card} size="thumb" decorative />;
+      case 'image': {
+        // Hovering the thumbnail shows the card bigger (owner feedback 2026-12-10 S6).
+        const shape = cardShape(card);
+        return (
+          <CardHoverZoom
+            card={card}
+            shape={shape}
+            className={shape === 'landscape' ? styles.thumbWide : styles.thumb}
+          >
+            <CardImage card={card} size="thumb" shape={shape} decorative />
+          </CardHoverZoom>
+        );
+      }
       case 'set':
         return card.set_id;
       case 'number':

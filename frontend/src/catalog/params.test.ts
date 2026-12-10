@@ -33,14 +33,25 @@ describe('parseCatalogSearch (F2-h S3)', () => {
     expect(parseCatalogSearch(new URLSearchParams('page=-3')).page).toBe(DEFAULT_PAGE);
   });
 
-  it('falls invalid per_page back to 48', () => {
-    expect(parseCatalogSearch(new URLSearchParams('per_page=50')).per_page).toBe(DEFAULT_PER_PAGE);
-    expect(parseCatalogSearch(new URLSearchParams('per_page=abc')).per_page).toBe(DEFAULT_PER_PAGE);
+  // Owner feedback 2026-12-10 S4: 50, 100 or 200 per page, 50 by default.
+  it('defaults per_page to 50', () => {
+    expect(DEFAULT_PER_PAGE).toBe(50);
   });
 
-  it('accepts 96 and 192 per_page', () => {
-    expect(parseCatalogSearch(new URLSearchParams('per_page=96')).per_page).toBe(96);
-    expect(parseCatalogSearch(new URLSearchParams('per_page=192')).per_page).toBe(192);
+  it('falls invalid per_page back to 50, the old 48, 96 and 192 included', () => {
+    for (const old of ['48', '96', '192', '75', 'abc', '0', '500']) {
+      expect(parseCatalogSearch(new URLSearchParams(`per_page=${old}`)).per_page, old).toBe(50);
+    }
+  });
+
+  it('accepts 100 and 200 per_page', () => {
+    expect(parseCatalogSearch(new URLSearchParams('per_page=100')).per_page).toBe(100);
+    expect(parseCatalogSearch(new URLSearchParams('per_page=200')).per_page).toBe(200);
+  });
+
+  it('serialises a page size other callers ask for (the deck browser keeps 48)', () => {
+    expect(serializeCatalogParams({ per_page: 48 })).toBe('per_page=48');
+    expect(serializeCatalogParams({ per_page: 50 })).toBe('');
   });
 
   it('parses booleans only as true', () => {
@@ -99,7 +110,7 @@ describe('serializeCatalogParams (F2-h S3)', () => {
 describe('round trip (F2-h S3)', () => {
   it('serialise(parse(x)) === x for canonical strings', () => {
     const canonical =
-      'q=aya&text=assault&set=OGN&domain=Fury&domain=Chaos&type=Unit&supertype=Champion&exclude_supertype=Token&rarity=Rare&tag=champion&domain_match=all&energy_min=1&energy_max=5&power_min=2&power_max=4&might_min=0&might_max=2&price_min=0.5&price_max=5&owned=owned&banned_in=1v1&base_only=true&sort=name&dir=desc&page=2&per_page=96';
+      'q=aya&text=assault&set=OGN&domain=Fury&domain=Chaos&type=Unit&supertype=Champion&exclude_supertype=Token&rarity=Rare&tag=champion&domain_match=all&energy_min=1&energy_max=5&power_min=2&power_max=4&might_min=0&might_max=2&price_min=0.5&price_max=5&owned=owned&banned_in=1v1&base_only=true&sort=name&dir=desc&page=2&per_page=100';
     expect(serializeCatalogParams(parseCatalogSearch(new URLSearchParams(canonical)))).toBe(
       canonical,
     );

@@ -57,8 +57,9 @@ describe('two-type cards', () => {
     expect(screen.getAllByText('Champion · Unit')).toHaveLength(2);
   });
 
-  it('the cards list writes both types on the row', LONG, async () => {
-    window.localStorage.setItem('rb_cards_view', 'list');
+  // The List view is gone (owner feedback 2026-12-10 S5): the table row shows the types.
+  it('the cards table writes both types on the row', LONG, async () => {
+    window.localStorage.setItem('rb_cards_view', 'table');
     server.use(
       http.get(`${API}/auth/session`, () => signedInSession()),
       http.get(`${API}/cards`, () =>
@@ -69,7 +70,8 @@ describe('two-type cards', () => {
         }),
       ),
     );
-    await renderApp({ path: '/cards', width: 390 });
-    expect(await screen.findByText('VEN · #58 · Unit Gear', {}, LONG)).toBeVisible();
+    await renderApp({ path: '/cards', width: 1280 });
+    const row = (await screen.findByRole('link', { name: 'Patched Porobot' }, LONG)).closest('tr')!;
+    expect(row).toHaveTextContent('Unit Gear');
   });
 });

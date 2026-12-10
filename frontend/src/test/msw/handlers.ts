@@ -147,7 +147,7 @@ export const handlers = [
   // The real `GET /cards` envelope carries `meta` next to `data` (F2-c contract).
   http.get(`${API}/cards`, ({ request }) => {
     const url = new URL(request.url);
-    const perPage = Math.min(Number(url.searchParams.get('per_page')) || 48, 192);
+    const perPage = Math.min(Number(url.searchParams.get('per_page')) || 50, 200);
     const page = Math.max(Number(url.searchParams.get('page')) || 1, 1);
     const q = url.searchParams.get('q') ?? '';
     const domains = url.searchParams.getAll('domain');
