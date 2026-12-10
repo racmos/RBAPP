@@ -16,7 +16,7 @@ from tests.migration_helpers import downgrade, drift, inspector, rows, run, upgr
 BEFORE = '0033_product_kinds'
 REVISION = '0034_default_location'
 USER = ("INSERT INTO riftbound.rbusers (id, username, email, password_hash, is_admin, is_blocked, "
-        "failed_login_count) VALUES (:id, :name, :name || '@test.com', 'x', :no, :no, 0)")
+        "failed_login_count) VALUES (:id, :name, :email, 'x', :no, :no, 0)")
 LOCATION = ("INSERT INTO riftbound.rblocations (rbloc_id, rbloc_user, rbloc_code, "
             "rbloc_description, rbloc_position, rbloc_updated_at) VALUES (:id, :user, :code, NULL, "
             ":pos, '2030-01-01 12:00:00')")
@@ -28,7 +28,7 @@ WITH_FLAG = ("INSERT INTO riftbound.rblocations (rbloc_id, rbloc_user, rbloc_cod
 def seed_before():
     """ana: three locations whose lowest position is not the lowest id; bo: one; cy: none."""
     for user_id, name in ((1, 'ana'), (2, 'bo'), (3, 'cy')):
-        run(USER, id=user_id, name=name, no=False)
+        run(USER, id=user_id, name=name, email=f'{name}@test.com', no=False)
     for location_id, user, code, pos in ((1, 'ana', 'A', 3), (2, 'ana', 'B', 1),
                                          (3, 'ana', 'C', 2), (4, 'bo', 'X', 1)):
         run(LOCATION, id=location_id, user=user, code=code, pos=pos)
