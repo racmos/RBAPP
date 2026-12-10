@@ -6,13 +6,16 @@ from app.utils import clock
 CODE_CHECK_PG = "rbloc_code ~ '^[A-Za-z0-9-]{1,32}$'"
 CODE_CHECK_SQLITE = ("rbloc_code NOT GLOB '*[^A-Za-z0-9-]*' "
                      "AND length(rbloc_code) BETWEEN 1 AND 32")
+# Partial-index condition; the same text runs on PostgreSQL and SQLite (the tests).
+_DEFAULT = 'rbloc_is_default'
 
 
 class RbLocation(db.Model):
     """A place where a user keeps cards (F16-a): binder, box, deck pool or, from F16-e, a
     mounted deck. The code is unique per user ignoring case (expression index on
-    `lower(rbloc_code)`); `rbloc_position` is the user's order (1..n). Names match
-    migration 0024."""
+    `lower(rbloc_code)`); `rbloc_position` is the user's order (1..n). At most one default
+    location per user (partial unique index on the user WHERE `rbloc_is_default`, migration
+    0034). Names match migrations 0024 and 0034."""
     __tablename__ = 'rblocations'
     __table_args__ = (
         db.ForeignKeyConstraint(
@@ -27,6 +30,8 @@ class RbLocation(db.Model):
         db.UniqueConstraint('rbloc_deck_id', name='rblocations_deck_uq'),
         db.Index('rblocations_user_code_uq', 'rbloc_user', db.text('lower(rbloc_code)'),
                  unique=True),
+        db.Index('rblocations_user_default_uq', 'rbloc_user', unique=True,
+                 postgresql_where=db.text(_DEFAULT), sqlite_where=db.text(_DEFAULT)),
         {"schema": "riftbound", "comment": 'Storage locations of each user (F16).'},
     )
 
@@ -42,6 +47,10 @@ class RbLocation(db.Model):
     rbloc_locked = db.Column(db.Boolean, nullable=False, default=False,
                              server_default=db.false(),
                              comment='Locked: skipped by automatic takes, quantities read-only')
+    rbloc_is_default = db.Column(db.Boolean, nullable=False, default=False,
+                                 server_default=db.false(),
+                                 comment='Default location of the user: new copies go there '
+                                         '(at most one per user)')
     rbloc_deck_id = db.Column(db.BigInteger, nullable=True,
                               comment='Mounted deck (F16-e); NULL for an ordinary location')
     rbloc_updated_at = db.Column(db.DateTime, nullable=False, default=lambda: clock.utcnow(),

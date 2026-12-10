@@ -432,3 +432,97 @@ class TestTakeCopies:
     def test_a_want_needs_one_selector_and_a_positive_quantity(self, want):
         with pytest.raises(ValueError):
             want()
+
+
+# --- default location (owner feedback 2026-12-10, S11 / L2) --------------------------------
+
+def _defaults(user='ana'):
+    """Codes of the user's default locations (at most one)."""
+    db.session.expire_all()
+    return [loc.rbloc_code for loc in RbLocation.query.filter_by(
+        rbloc_user=user, rbloc_is_default=True)]
+
+
+class TestDefault:
+    def test_the_first_location_becomes_the_default_and_later_ones_do_not(self, ana, bo):
+        first = locations.create_location(ana, 'A')
+        locations.create_location(ana, 'B')
+        locations.create_location(bo, 'X')
+        assert first.rbloc_is_default is True
+        assert _defaults() == ['A']
+        assert _defaults('bo') == ['X']
+        assert locations.get_default(ana).rbloc_code == 'A'
+
+    def test_no_locations_no_default(self, ana):
+        assert locations.get_default(ana) is None
+        assert _defaults() == []
+
+    def test_set_default_moves_it_and_is_idempotent(self, ana, bo, frozen_clock):
+        a, b = locations.create_location(ana, 'A'), locations.create_location(ana, 'B')
+        locations.create_location(bo, 'X')
+        moved = locations.set_default(ana, b.rbloc_id)
+        assert (moved.rbloc_id, moved.rbloc_is_default) == (b.rbloc_id, True)
+        assert moved.rbloc_updated_at == frozen_clock.now
+        assert _defaults() == ['B']
+        assert locations.set_default(ana, b.rbloc_id).rbloc_is_default is True
+        assert _defaults() == ['B']
+        assert locations.get_default(ana).rbloc_id == b.rbloc_id
+        assert _defaults('bo') == ['X']                     # another user's default stays
+        locations.set_default(ana, a.rbloc_id)
+        assert _defaults() == ['A']
+
+    def test_another_users_or_an_unknown_location_is_not_found(self, ana, bo):
+        locations.create_location(ana, 'A')
+        theirs = locations.create_location(bo, 'X')
+        locations.create_location(bo, 'Y')
+        for location_id in (theirs.rbloc_id, 9999):
+            with pytest.raises(locations.LocationNotFound):
+                locations.set_default(ana, location_id)
+        assert _defaults() == ['A']
+        assert _defaults('bo') == ['X']
+
+    def test_a_locked_location_can_be_the_default_and_be_locked_or_unlocked(self, ana):
+        locations.create_location(ana, 'A')
+        b = locations.create_location(ana, 'B')
+        locations.set_locked(ana, b.rbloc_id, True)
+        locations.set_default(ana, b.rbloc_id)
+        assert _defaults() == ['B']
+        locations.set_locked(ana, b.rbloc_id, False)
+        locations.set_locked(ana, b.rbloc_id, True)
+        assert _defaults() == ['B']
+        assert _locations()[1] == ('B', None, 2, True)
+
+    def test_deleting_the_default_promotes_the_lowest_position(self, ana):
+        a, b, c = (locations.create_location(ana, code) for code in ('A', 'B', 'C'))
+        locations.reorder_locations(ana, [a.rbloc_id, c.rbloc_id, b.rbloc_id])
+        line_id = _line(qty=4)
+        locations.assign_copies(ana, line_id, a.rbloc_id, 3)
+        assert locations.delete_location(ana, a.rbloc_id) == 3   # copies freed as before
+        assert _defaults() == ['C']
+        assert _held(line_id) == {}
+        assert [code for code, *_ in _locations()] == ['C', 'B']
+
+    def test_deleting_another_location_keeps_the_default(self, ana):
+        locations.create_location(ana, 'A')
+        b = locations.create_location(ana, 'B')
+        locations.delete_location(ana, b.rbloc_id)
+        assert _defaults() == ['A']
+
+    def test_deleting_the_last_location_leaves_none_and_the_next_one_is_default(self, ana):
+        a = locations.create_location(ana, 'A')
+        locations.delete_location(ana, a.rbloc_id)
+        assert locations.get_default(ana) is None
+        locations.create_location(ana, 'B')
+        assert _defaults() == ['B']
+
+    def test_reorder_and_update_keep_the_default(self, ana):
+        a, b = locations.create_location(ana, 'A'), locations.create_location(ana, 'B')
+        locations.reorder_locations(ana, [b.rbloc_id, a.rbloc_id])
+        locations.update_location(ana, a.rbloc_id, code='A2', description='first')
+        assert _defaults() == ['A2']
+
+    def test_the_item_carries_is_default(self, ana):
+        a, b = locations.create_location(ana, 'A'), locations.create_location(ana, 'B')
+        assert [(item['code'], item['is_default']) for item in locations.location_items(ana)] == [
+            ('A', True), ('B', False)]
+        assert locations.owned_item(ana, b.rbloc_id)['is_default'] is False

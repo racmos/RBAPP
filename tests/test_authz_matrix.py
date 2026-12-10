@@ -95,6 +95,7 @@ MATRIX = {
     'api_v1.update_location': 'U',
     'api_v1.delete_location': 'U',
     'api_v1.reorder_locations': 'U',
+    'api_v1.set_default_location': 'U',      # default location (2026-12-10, S11)
     'api_v1.get_line_locations': 'U',
     'api_v1.put_line_locations': 'U',
     'api_v1.move_line_locations': 'U',

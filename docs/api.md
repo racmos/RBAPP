@@ -585,9 +585,19 @@ scoped to the signed-in user: a location or line id that is not theirs (or does 
 the 404 envelope, never 403.
 
 `Location` = `{id, code, description|null, position (1..n, the user's order), locked (bool),
-deck_id|null (the mounted deck, F16-e), copies (copies kept there), cards (lines kept there)}`,
-keys in this order. `code` is 1-32 letters, digits or `-`, unique per user ignoring case;
-`description` is up to 200 characters (trimmed; empty = null).
+deck_id|null (the mounted deck, F16-e), copies (copies kept there), cards (lines kept there),
+is_default (bool)}`, keys in this order. `code` is 1-32 letters, digits or `-`, unique per user
+ignoring case; `description` is up to 200 characters (trimmed; empty = null).
+
+Default location (owner feedback 2026-12-10, S11 / L2; migration `0034_default_location`,
+column `rblocations.rbloc_is_default`): a user has at most one default location (partial unique
+index `rblocations_user_default_uq`), and exactly one while they have any location. The first
+location a user creates (any new one while they have no default) is the default; "mark as
+default" moves it; deleting the default promotes the remaining location with the lowest
+position, and deleting the last location leaves none. A locked location can be the default and
+be locked or unlocked like any other; reorder and rename never move it. The migration gave every
+user who already had locations the one with the lowest position. The collection writes and the
+import do not read it (the "a location must exist" rule lives in the add dialog).
 
 - `GET /locations` (`api_v1.list_locations`) -> `{data: {items: [Location]}, meta:
   {unassigned_copies}}` in the user's order; `unassigned_copies` = the copies of all the user's
@@ -610,7 +620,13 @@ keys in this order. `code` is 1-32 letters, digits or `-`, unique per user ignor
 - `DELETE /locations/<id>` (`api_v1.delete_location`) -> `{deleted: Location}` (with its counts
   before the delete). Its copies become unassigned (line totals do not change) and the order
   closes up. A locked deck location (`deck_id` set) -> 409 `location_locked`; a locked ordinary
-  location can be deleted.
+  location can be deleted. Deleting the default promotes the remaining location with the lowest
+  position (`deleted.is_default` is `true`; `GET /locations` shows the new one).
+- `POST /locations/<id>/default` (`api_v1.set_default_location`, "mark as default"), no body (a
+  body is ignored) -> `Location` with `is_default: true`. The previous default is unmarked in the
+  same transaction; idempotent; a locked location can be marked. A foreign or unknown id -> the
+  404 envelope and nothing changes. CSRF token required like every unsafe route; refused for a
+  personal API key (read only).
 - `PUT /locations/order` (`api_v1.reorder_locations`) `{ids}` -> `{items: [Location]}`: every
   location id of the user, each once, in the new order (positions 1..n). A missing, repeated,
   foreign or unknown id -> 400 `validation_error` on `ids` (`invalid_value`); nothing changes.
