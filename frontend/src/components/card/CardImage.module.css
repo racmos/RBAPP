@@ -1,6 +1,8 @@
 @layer components {
   /* One fixed box for every card, whatever the size of its file (owner feedback 2026-12-10 S3). */
   .box {
+    /* the positioning context of the banned stamp */
+    position: relative;
     aspect-ratio: 63 / 88;
     border-radius: 11px;
     container-type: inline-size;

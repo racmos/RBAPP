@@ -1,0 +1,148 @@
+@layer components {
+  /* The BANNED stamp over a card image (owner request 2026-12-10, the old Scrapheap look). It
+     covers the card box (a size container) and scales with it: every size is in `cqw`. */
+  .root {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: inherit;
+    overflow: hidden;
+  }
+
+  .root[data-tone='banned'] {
+    --stamp-edge: var(--red);
+    --stamp-deep: color-mix(in srgb, var(--red-strong) 55%, #000000);
+    --stamp-text: var(--red-text);
+  }
+
+  .root[data-tone='upcoming'] {
+    --stamp-edge: var(--orange);
+    --stamp-deep: color-mix(in srgb, var(--orange) 42%, #000000);
+    --stamp-text: var(--orange-bright);
+  }
+
+  .art {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* A strong shade rising from the bottom of the card. */
+  .shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to top,
+      color-mix(in srgb, var(--stamp-deep) 92%, transparent) 0%,
+      color-mix(in srgb, var(--stamp-deep) 62%, transparent) 16%,
+      color-mix(in srgb, var(--stamp-deep) 22%, transparent) 32%,
+      transparent 46%
+    );
+  }
+
+  .seal {
+    position: absolute;
+    right: 6cqw;
+    bottom: 6cqw;
+    max-width: 88cqw;
+    display: flex;
+    align-items: center;
+    gap: 2cqw;
+    padding: 1.6cqw 3cqw;
+    border: max(1px, 0.9cqw) solid var(--stamp-edge);
+    border-radius: 2.6cqw;
+    background: color-mix(in srgb, var(--stamp-deep) 80%, transparent);
+    box-shadow:
+      inset 0 0 0 max(1px, 0.4cqw) color-mix(in srgb, var(--stamp-edge) 35%, transparent),
+      0 1cqw 4cqw rgba(0, 0, 0, 0.55);
+    color: var(--stamp-text);
+    font-family: var(--font-display);
+    font-weight: 800;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+
+  .icon {
+    flex: none;
+    width: 7cqw;
+    height: 7cqw;
+  }
+
+  .text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8cqw;
+    min-width: 0;
+  }
+
+  .title,
+  .short {
+    font-size: 8cqw;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+
+  .root[data-tone='upcoming'] .title {
+    font-size: 5.4cqw;
+  }
+
+  .short {
+    display: none;
+  }
+
+  .modes {
+    font-size: 4.4cqw;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: none;
+    white-space: nowrap;
+  }
+
+  /* A tile: the short text ("Banned", "From 23 Nov"), larger in proportion. */
+  @container (max-width: 159px) {
+    .seal {
+      right: 4cqw;
+      bottom: 4cqw;
+      max-width: 92cqw;
+      gap: 2.4cqw;
+      padding: 2cqw 3.4cqw;
+      border-width: 1px;
+      border-radius: 3.4cqw;
+    }
+
+    .icon {
+      width: 10cqw;
+      height: 10cqw;
+    }
+
+    .title {
+      display: none;
+    }
+
+    .short {
+      display: block;
+      font-size: 9cqw;
+    }
+
+    .modes {
+      font-size: 7cqw;
+    }
+  }
+
+  /* A thumbnail: the warning icon alone. */
+  @container (max-width: 89px) {
+    .seal {
+      padding: 3cqw;
+      border-radius: 6cqw;
+    }
+
+    .icon {
+      width: 26cqw;
+      height: 26cqw;
+    }
+
+    .text {
+      display: none;
+    }
+  }
+}

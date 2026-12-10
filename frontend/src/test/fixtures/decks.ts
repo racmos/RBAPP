@@ -31,6 +31,8 @@ const card = (overrides: Partial<DeckCard> & Pick<DeckCard, 'card_id' | 'name'>)
     is_base: true,
     market: 0.5,
     owned_total: 0,
+    bans: { '1v1': false, '2v2': false },
+    upcoming_bans: {},
     tags: [],
     energy: null,
     power: null,

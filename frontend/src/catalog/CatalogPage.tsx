@@ -671,7 +671,8 @@ function CardTile({ card, search, onBeforeNavigate }: CardTileProps) {
       onClick={onBeforeNavigate}
     >
       <CardHoverZoom card={card} shape={shape} className={styles.tileImage}>
-        <CardImage card={card} size="tile" shape={shape} decorative />
+        {/* The compact ban badge reads the bans in effect: the stamp only the upcoming ones. */}
+        <CardImage card={card} size="tile" shape={shape} decorative banAnnounce="upcoming" />
         {card.owned.total > 0 && (
           <span className={styles.ownedBadge} aria-hidden="true">
             ×{card.owned.total}

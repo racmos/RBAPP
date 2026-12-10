@@ -30,6 +30,7 @@ const base: CardSummary = {
     as_of: '2026-10-25T00:00:00Z',
   },
   bans: { '1v1': false, '2v2': false },
+  upcoming_bans: {},
   owned: { total: 0, foil: 0 },
 };
 

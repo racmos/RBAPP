@@ -6,13 +6,51 @@ import { axe } from 'vitest-axe';
 import { API, failure, signedInSession } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
-import { cardList } from '@/test/fixtures/cards';
+import { cardList, champion, foilCommon, token } from '@/test/fixtures/cards';
 
 const LONG = { timeout: 10000 };
 
 function signedInApi() {
   server.use(http.get(`${API}/auth/session`, () => signedInSession()));
 }
+
+// Owner request 2026-12-10: banned cards carry the BANNED stamp on their image. The compact
+// ban badge already reads the bans in effect, so the stamp only reads the upcoming ones.
+function bannedListApi() {
+  const banned = { ...champion, upcoming_bans: { '2v2': '2026-11-23' } };
+  const upcoming = {
+    ...foilCommon,
+    bans: { '1v1': false, '2v2': false },
+    upcoming_bans: { '1v1': '2026-11-23' },
+  };
+  server.use(
+    http.get(`${API}/cards`, () =>
+      HttpResponse.json({
+        success: true,
+        data: { items: [banned, upcoming, token] },
+        meta: { ...cardList.meta, total: 3, pages: 1 },
+      }),
+    ),
+  );
+}
+
+describe('CatalogPage banned stamp', () => {
+  it('stamps the tiles of banned cards: red now, orange upcoming, read once', async () => {
+    signedInApi();
+    bannedListApi();
+    await renderApp({ path: '/cards', width: 390 });
+    const ayla = await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    const wisp = screen.getByRole('link', { name: /Ember Wisp/ });
+    expect(ayla.querySelector('[data-ban-stamp]')).toHaveAttribute('data-tone', 'banned');
+    expect(ayla.querySelector('[data-ban-stamp] .sr-only')?.textContent).toBe(
+      'Banned in 2v2 from 23 Nov 2026',
+    );
+    expect(ayla).not.toHaveTextContent(/Banned in 1v1.*Banned in 1v1/);
+    expect(wisp.querySelector('[data-ban-stamp]')).toHaveAttribute('data-tone', 'upcoming');
+    const others = screen.getAllByRole('link').filter((link) => link !== ayla && link !== wisp);
+    expect(others.some((link) => link.querySelector('[data-ban-stamp]'))).toBe(false);
+  });
+});
 
 describe('CatalogPage (F2-h AC3, AC4, AC7)', () => {
   it('renders the catalog grid at 390 px', async () => {
