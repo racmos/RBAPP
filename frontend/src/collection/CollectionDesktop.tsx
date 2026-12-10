@@ -16,7 +16,7 @@ import { pushToast } from '@/components/ui/toastStore';
 import { translateError } from '@/i18n';
 import { up } from '@/lib/breakpoints';
 import { useMediaQuery } from '@/lib/useMediaQuery';
-import { AddSheet } from './AddSheet';
+import { AddToCollectionDialog } from './AddToCollectionDialog';
 import { BulkBar } from './BulkBar';
 import { CollectionFilters } from './CollectionFilters';
 import { CollectionItem } from './CollectionItem';
@@ -364,7 +364,7 @@ export function CollectionDesktop({ s }: { s: CollectionScreen }) {
         params={params}
         offline={offline}
       />
-      <AddSheet
+      <AddToCollectionDialog
         open={addOpen}
         onClose={() => setAddOpen(false)}
         meta={gameMeta.data}

@@ -22,8 +22,11 @@ export type ModalProps = {
   /** Close on a backdrop click (default). A ConfirmDialog turns it off. */
   dismissOnBackdrop?: boolean;
   variant?: 'modal' | 'sheet' | 'side';
-  /** Width preset; full screen below 680 px (S10). */
-  size?: 'md' | 'lg' | 'xl';
+  /**
+   * Width preset; full screen below 680 px (S10). `full` fills the window but a margin, its body
+   * taking the free height, for a dialog that is a whole screen (feedback 2026-12-10 S11).
+   */
+  size?: 'md' | 'lg' | 'xl' | 'full';
   /**
    * Below which breakpoint a modal fills the screen: `sm` (680 px, the default) or `md`
    * (860 px) for a dialog whose content needs the room, such as a list (CM-f).

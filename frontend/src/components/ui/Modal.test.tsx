@@ -41,6 +41,25 @@ describe('Modal (F2-f S10)', () => {
     expect(document.querySelector('dialog')).toHaveClass(styles.xl);
   });
 
+  it('size full fills the window but a margin, its body taking the free height (S11)', async () => {
+    await renderModal({ size: 'full' });
+    expect(document.querySelector('dialog')).toHaveClass(styles.full);
+    const css = readCss(join(SRC_DIR, 'components/ui/Modal.module.css'));
+    expect(declsFor(css, '.full')).toEqual(
+      expect.arrayContaining([
+        { prop: 'width', value: 'calc(100vw - 2 * var(--pad))' },
+        { prop: 'height', value: 'calc(100dvh - 2 * var(--pad))' },
+      ]),
+    );
+    expect(declsFor(css, '.full .surface')).toContainEqual({ prop: 'height', value: '100%' });
+    expect(declsFor(css, '.full .body')).toEqual(
+      expect.arrayContaining([
+        { prop: 'flex', value: '1' },
+        { prop: 'min-height', value: '0' },
+      ]),
+    );
+  });
+
   it('is full screen below 680 px by default and below 860 px with fullScreenBelow md', async () => {
     const { unmount } = await renderModal({ size: 'xl' });
     expect(document.querySelector('dialog')).not.toHaveClass(styles.fullMd);

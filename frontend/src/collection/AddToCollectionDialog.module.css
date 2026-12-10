@@ -1,0 +1,172 @@
+@layer components {
+  /* The cards, then the "Add" panel below them on a phone (the dialog body scrolls). */
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap);
+    min-width: 0;
+  }
+
+  .browser {
+    min-width: 0;
+  }
+
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  /* From 860 px the panel sits beside the cards and each side scrolls on its own, so the dialog
+     fits the window (feedback 2026-12-10 S11). */
+  @media (min-width: 860px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+      height: 100%;
+    }
+
+    .browser,
+    .panel {
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .panel {
+      padding-left: var(--gap);
+      border-left: 1px solid var(--line);
+    }
+  }
+
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .chosenCard {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .chosenThumb {
+    flex: none;
+    width: 56px;
+  }
+
+  .chosenText {
+    min-width: 0;
+  }
+
+  .chosen {
+    margin: 0;
+    color: var(--text);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .chosenId {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* Quantity, condition, language and price side by side when the panel is wide enough. */
+  .choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 16px;
+    align-items: end;
+  }
+
+  .location {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .location > :first-child {
+    align-self: stretch;
+  }
+
+  .locationProblem {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--red);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+  }
+
+  .problemText {
+    margin: 0;
+    font-weight: 600;
+  }
+
+  .problemLink {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .session {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sessionTitle {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  .rowBody {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .rowName {
+    overflow: hidden;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rowMeta {
+    color: var(--muted);
+    font-size: 13px;
+  }
+}

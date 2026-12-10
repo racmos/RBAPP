@@ -944,9 +944,10 @@ after `products`; top, hub and "More"; strings in the `locations` namespace). AP
   qty`, "and N more" (loads the full list), "Unassigned: n" and "Change locations" (From: unassigned or
   one of the line's locations; To: unassigned or any location; locked ones listed but disabled;
   quantity up to what the source holds; `POST /collection/<id>/locations/move`; errors such as
-  `location_over_quantity` shown in place). `AddSheet` has a "Location" select (None + the locations,
-  locked ones disabled); the choice is kept in `rb_quick_add_v1` (`location_id`; an id that no longer
-  exists or is locked is ignored) and, after each add, the added copies go from unassigned into that
+  `location_over_quantity` shown in place). the add dialog (`AddToCollectionDialog`) has a required "Location" select (the user's locations, locked ones listed but
+  disabled) that opens on the default location (`StorageLocation.is_default`; if it is locked, the first free one) and a
+  "Mark as default" button (`POST /locations/<id>/default`, `useSetDefaultLocation`); a user without locations sees
+  "You need a location before adding cards." with a link to create one and cannot add. After each add the added copies go from unassigned into that
   location with the same move endpoint (the line's other locations stay). If that fails the card stays
   added and unassigned and the toast says so.
 - ESLint: `locations` may import everything below `app` except `collection`; the other features
@@ -1350,12 +1351,16 @@ layout on a desktop.
   numbers wait 500 ms, and a failure (`stale_line` included) shows the translated message and reloads the
   list. "Split copies" splits, "Delete" asks first and then offers "Undo" for 8 s (it posts the
   deleted line back). The "keep a playset" checkbox calls `keep-playset`.
-- `AddSheet` — set filter (`GET /meta/game` sets; narrows the `CardCombobox` search with `set`),
-  `CardCombobox`, foil, quantity, condition, language, purchase price, selling; the same sheet on
-  mobile and desktop. It stays open for the next card: after an add the search is cleared and
-  focused and every choice stays as it was; the choices are kept for the browser session in
-  `sessionStorage` `rb_quick_add_v1` (`quickAdd.ts`, never in the URL) and restored when the sheet
-  opens again. Enter in the search adds the highlighted card with the current choices
+- `AddToCollectionDialog` (owner feedback 2026-12-10 S11, replaces `AddSheet`) — a dialog that fills the window
+  (`Modal size="full"`, full screen below 860 px) and looks like the Cards page: search, the Cards filter groups
+  (`CatalogFilters scope="add"`, collapsed by default, local state through `useLocalCatalogParams`) and a grid of select tiles
+  (`catalog/CardBrowser.tsx`, `CardGrid` with `action="select"`, 50 per page) next to the Add panel (`AddPanel`: foil,
+  copies, condition and language, both required and defaulting to NM and English, purchase price, selling, location). It is
+  mounted by the Collection page and by the card detail ("Add to collection" in My copies, `initialCard`). It stays open for the
+  next card: after an add the selection and search are cleared and the search is focused; the choices (condition,
+  language, price, selling) are kept for the browser session in `sessionStorage` `rb_quick_add_v1` (`quickAdd.ts`, never in the URL; the set and the
+  location are not stored). Enter in the search chooses the best name match and moves focus to Add; Enter again adds it. 
+  The rest of this bullet describes the old sheet's session list: Enter in the search adds the highlighted card with the current choices
   (`CardCombobox` `onEnterSelect`). Foil on a card without a foil version shows
   `errors:code.foil_not_allowed` and posts nothing. "Added in this session" lists the last 10
   adds (one row per line; repeated adds that merge into it sum up) with "Undo": a line the

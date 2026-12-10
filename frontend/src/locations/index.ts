@@ -9,4 +9,5 @@ export {
   useLocations,
   useMoveLineLocations,
   usePutLineLocations,
+  useSetDefaultLocation,
 } from './queries';

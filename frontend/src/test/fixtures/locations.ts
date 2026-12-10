@@ -6,18 +6,23 @@ const location = (overrides: Partial<StorageLocation>): StorageLocation => ({
   description: null,
   position: 1,
   locked: false,
+  is_default: false,
   deck_id: null,
   copies: 0,
   cards: 0,
   ...overrides,
 });
 
-/** Three locations in the user's order: a binder, a locked box and a mounted deck (F16-b). */
+/**
+ * Three locations in the user's order: a binder (the default), a locked box and a mounted deck
+ * (F16-b).
+ */
 export const binder = location({
   id: 11,
   code: 'B001-F001-P0001',
   description: 'Red binder',
   position: 1,
+  is_default: true,
   copies: 5,
   cards: 3,
 });

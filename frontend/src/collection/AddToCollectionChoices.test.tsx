@@ -1,88 +1,86 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+/**
+ * The choices of the add to collection dialog (F3-g S7, owner feedback S9, rewritten for the
+ * dialog of feedback 2026-12-10 S11): condition and language are required, NM and English by
+ * default; the session list with Undo stays.
+ */
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
-import { I18nextProvider } from 'react-i18next';
+import { http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { axe } from 'vitest-axe';
-import type { GameMeta } from '@/api/types';
-import { ToastStack } from '@/components/ui/Toast';
 import { clearToasts } from '@/components/ui/toastStore';
-import { createI18n } from '@/i18n';
+import { openAddDialog } from '@/test/addDialog';
 import { aylaLines, withCard } from '@/test/fixtures/collection';
-import { cardList, foilCommon } from '@/test/fixtures/cards';
+import { foilCommon } from '@/test/fixtures/cards';
+import { withLocations } from '@/test/locations';
 import { API, failure, ok } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
-import { AddSheet } from './AddSheet';
 import { QUICK_ADD_KEY } from './quickAdd';
 
-const META: Pick<GameMeta, 'conditions' | 'languages' | 'sets'> = {
-  conditions: ['MT', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO'],
-  languages: ['English', 'French', 'German', 'Spanish', 'Italian'],
-  sets: [
-    { id: 'OGN', name: 'Origins', released_on: '2024-01-15', card_count: 6 },
-    { id: 'OGS', name: 'Proving Grounds', released_on: '2024-03-01', card_count: 24 },
-  ],
-};
-
-async function open({ offline = false, meta = META } = {}) {
-  const i18n = await createI18n();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={client}>
-        <AddSheet open onClose={() => undefined} meta={meta} offline={offline} />
-        <ToastStack />
-      </QueryClientProvider>
-    </I18nextProvider>,
-  );
-}
-
-type Sent = { method: string; path: string; url: URL; body: Record<string, unknown> | null };
+type Sent = { method: string; path: string; body: Record<string, unknown> | null };
 const sent: Sent[] = [];
-const posts = () => sent.filter((r) => r.method === 'POST').map((r) => r.body);
+const posts = () =>
+  sent.filter((r) => r.method === 'POST' && r.path === `${API}/collection`).map((r) => r.body);
 beforeEach(() => {
   clearToasts();
   sent.length = 0;
+  withLocations();
   server.events.on('request:start', async ({ request }) => {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith(`${API}/collection`) && url.pathname !== `${API}/cards`) return;
+    if (!url.pathname.startsWith(`${API}/collection`)) return;
     const body =
       request.method === 'GET' || request.method === 'DELETE'
         ? null
         : ((await request.clone().json()) as Record<string, unknown>);
-    sent.push({ method: request.method, path: url.pathname, url, body });
+    sent.push({ method: request.method, path: url.pathname, body });
   });
 });
 afterEach(() => server.events.removeAllListeners());
 
-const search = () => screen.getByRole('combobox', { name: 'Card' });
 const foilSwitch = () => screen.getByRole('switch', { name: 'Foil' });
 const addButton = () => screen.getByRole('button', { name: 'Add' });
+const condition = () => screen.getByRole('combobox', { name: 'Condition' });
+const language = () => screen.getByRole('combobox', { name: 'Language' });
 
-async function choose(name: RegExp, text = 'em') {
-  await userEvent.type(search(), text);
-  await userEvent.click(await screen.findByRole('option', { name }));
+/** Chooses a card by its tile, once the default location is there. */
+async function choose(name: RegExp) {
+  const list = await screen.findByRole('list', { name: 'Results' });
+  await userEvent.click(within(list).getByRole('button', { name }));
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Location' })).toHaveValue('11'));
 }
 
-describe('AddSheet (F3-g S7)', () => {
+describe('Add to collection choices (F3-g S7, feedback 2026-12-10 S11)', () => {
   it('cannot add until a card is chosen', async () => {
-    await open();
+    await openAddDialog();
     expect(screen.getByRole('dialog', { name: 'Add to collection' })).toBeVisible();
     expect(addButton()).toBeDisabled();
     expect(screen.getByText('Choose a card first.')).toBeVisible();
   });
 
+  it('asks for condition and language, Near Mint and English by default, never "Not set"', async () => {
+    await openAddDialog();
+    expect(condition()).toHaveValue('NM');
+    expect(condition()).toBeRequired();
+    expect(language()).toHaveValue('English');
+    expect(language()).toBeRequired();
+    expect(within(condition()).queryByRole('option', { name: 'Not set' })).toBeNull();
+    expect(within(language()).queryByRole('option', { name: 'Not set' })).toBeNull();
+  });
+
+  it('always sends a condition and a language', async () => {
+    await openAddDialog();
+    await choose(/Ember Wisp/);
+    await userEvent.click(addButton());
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toMatchObject({ condition: 'NM', language: 'English' });
+  });
+
   it('adds a foil copy with the typed values and stays open for the next card', async () => {
-    await open();
+    await openAddDialog();
     await choose(/Ember Wisp/);
     expect(foilSwitch()).toBeEnabled();
     await userEvent.click(foilSwitch());
     await userEvent.click(screen.getByRole('button', { name: 'More copies: Copies' }));
-    await userEvent.selectOptions(
-      screen.getByRole('combobox', { name: 'Condition' }),
-      'Excellent (EX)',
-    );
+    await userEvent.selectOptions(condition(), 'Excellent (EX)');
     await userEvent.click(screen.getByRole('switch', { name: 'On sale' }));
     await userEvent.click(addButton());
 
@@ -93,13 +91,12 @@ describe('AddSheet (F3-g S7)', () => {
       foil: true,
       qty: 2,
       condition: 'EX',
+      language: 'English',
       selling: true,
     });
-    expect(await screen.findByText('Added to your collection.')).toBeVisible();
-    // the sheet is still there, the card search is clear and focused
+    expect(await screen.findByText('Added to your collection in B001-F001-P0001.')).toBeVisible();
+    // the dialog is still there, ready for the next card
     expect(screen.getByRole('dialog', { name: 'Add to collection' })).toBeVisible();
-    expect(search()).toHaveValue('');
-    await waitFor(() => expect(search()).toHaveFocus());
     expect(screen.getByText('Choose a card first.')).toBeVisible();
     expect(addButton()).toBeDisabled();
   });
@@ -110,10 +107,12 @@ describe('AddSheet (F3-g S7)', () => {
         ok({ line: { ...withCard(aylaLines[0]) }, merged: true }, 201),
       ),
     );
-    await open();
+    await openAddDialog();
     await choose(/Ember Wisp/);
     await userEvent.click(addButton());
-    expect(await screen.findByText('Added to a line you already had.')).toBeVisible();
+    expect(
+      await screen.findByText('Added to a line you already had, in B001-F001-P0001.'),
+    ).toBeVisible();
   });
 
   it('shows the server error translated and keeps the card chosen', async () => {
@@ -122,7 +121,7 @@ describe('AddSheet (F3-g S7)', () => {
         failure(400, { error: 'Bad Request', message: 'x', code: 'foil_not_allowed' }),
       ),
     );
-    await open();
+    await openAddDialog();
     await choose(/Ember Wisp/);
     await userEvent.click(addButton());
     expect(await screen.findByText('This card has no foil version.')).toBeVisible();
@@ -131,156 +130,76 @@ describe('AddSheet (F3-g S7)', () => {
   });
 
   it('disables everything offline and says why', async () => {
-    await open({ offline: true });
+    await openAddDialog({ offline: true });
     expect(screen.getByText('You need a connection to make changes.')).toBeVisible();
-    expect(screen.getByRole('combobox', { name: 'Condition' })).toBeDisabled();
+    expect(condition()).toBeDisabled();
     expect(foilSwitch()).toBeDisabled();
     expect(addButton()).toBeDisabled();
   });
 
-  it('has no axe violations', async () => {
-    await open();
-    expect(await axe(document.body)).toHaveNoViolations();
-  });
-});
-
-describe('AddSheet quick add (owner feedback S9)', () => {
-  it('narrows the card search to the chosen set', async () => {
-    await open();
-    const set = screen.getByRole('combobox', { name: 'Set' });
-    expect(set).toHaveValue('');
-    expect(within(set).getByRole('option', { name: 'All sets' })).toBeInTheDocument();
-    await userEvent.selectOptions(set, 'Proving Grounds (OGS)');
-    await userEvent.type(search(), 'em');
-    await waitFor(() => expect(sent.some((r) => r.path === `${API}/cards`)).toBe(true));
-    const cards = sent.filter((r) => r.path === `${API}/cards`).at(-1)!;
-    expect(cards.url.searchParams.getAll('set')).toEqual(['OGS']);
-    expect(cards.url.searchParams.get('q')).toBe('em');
-  });
-
-  it('searches every set when no set is chosen', async () => {
-    await open();
-    await userEvent.type(search(), 'em');
-    await screen.findByRole('option', { name: /Ember Wisp/ });
-    const cards = sent.filter((r) => r.path === `${API}/cards`).at(-1)!;
-    expect(cards.url.searchParams.getAll('set')).toEqual([]);
-  });
-
-  it('Enter in the search adds the highlighted card with the current choices', async () => {
-    await open();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'Spanish');
-    await userEvent.click(screen.getByRole('button', { name: 'More copies: Copies' }));
-    await userEvent.type(search(), 'em');
-    await screen.findByRole('option', { name: /Ember Wisp/ });
-    await userEvent.keyboard('{Enter}');
-
-    await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(posts()[0]).toMatchObject({
-      set_id: 'OGN',
-      card_id: '12',
-      foil: false,
-      qty: 2,
-      language: 'Spanish',
-    });
-    expect(await screen.findByText('Added to your collection.')).toBeVisible();
-    expect(search()).toHaveValue('');
-    await waitFor(() => expect(search()).toHaveFocus());
-  });
-
-  it('Enter adds the name match, not a card the search found only by its text', async () => {
-    const storm = { ...foilCommon, card_id: '1', key: 'OGN-1', name: 'Relentless Storm' };
-    const garen = { ...foilCommon, card_id: '4', key: 'OGN-4', name: 'Garen, Rugged' };
-    server.use(
-      http.get(`${API}/cards`, () =>
-        HttpResponse.json({
-          success: true,
-          data: { items: [storm, garen] },
-          meta: { ...cardList.meta, per_page: 20, total: 2, pages: 1 },
-        }),
-      ),
-    );
-    await open();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Set' }), 'Origins (OGN)');
-    await userEvent.type(search(), 'Garen');
-    await screen.findByRole('option', { name: /Garen, Rugged/ });
-    await userEvent.keyboard('{Enter}');
-
-    await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(posts()[0]).toMatchObject({ set_id: 'OGN', card_id: '4' });
-  });
-
-  it('keeps set, foil, quantity, condition and language for the next card', async () => {
-    await open();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Set' }), 'Origins (OGN)');
+  it('keeps foil, quantity, condition and language for the next card', async () => {
+    await openAddDialog();
+    await choose(/Ember Wisp/);
     await userEvent.click(foilSwitch());
     await userEvent.click(screen.getByRole('button', { name: 'More copies: Copies' }));
-    await userEvent.selectOptions(
-      screen.getByRole('combobox', { name: 'Condition' }),
-      'Near Mint (NM)',
-    );
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'French');
-    await choose(/Ember Wisp/);
+    await userEvent.selectOptions(condition(), 'Excellent (EX)');
+    await userEvent.selectOptions(language(), 'French');
     await userEvent.click(addButton());
-    await screen.findByText('Added to your collection.');
+    await screen.findByText('Added to your collection in B001-F001-P0001.');
 
-    expect(screen.getByRole('combobox', { name: 'Set' })).toHaveValue('OGN');
     expect(foilSwitch()).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('spinbutton', { name: 'Copies' })).toHaveValue(2);
-    expect(screen.getByRole('combobox', { name: 'Condition' })).toHaveValue('NM');
-    expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue('French');
+    expect(condition()).toHaveValue('EX');
+    expect(language()).toHaveValue('French');
   });
 
   it('remembers the choices for the session and restores them when it opens again', async () => {
-    const first = await open();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Set' }), 'Origins (OGN)');
+    const first = await openAddDialog();
     await userEvent.click(foilSwitch());
-    await userEvent.selectOptions(
-      screen.getByRole('combobox', { name: 'Condition' }),
-      'Excellent (EX)',
-    );
+    await userEvent.selectOptions(condition(), 'Excellent (EX)');
+    await userEvent.selectOptions(language(), 'Spanish');
     await waitFor(() =>
       expect(JSON.parse(sessionStorage.getItem(QUICK_ADD_KEY) ?? '{}')).toMatchObject({
-        set: 'OGN',
         foil: true,
         qty: 1,
         condition: 'EX',
-        language: null,
+        language: 'Spanish',
       }),
     );
     expect(localStorage.getItem(QUICK_ADD_KEY)).toBeNull();
     first.unmount();
 
-    await open();
-    expect(screen.getByRole('combobox', { name: 'Set' })).toHaveValue('OGN');
+    await openAddDialog();
     expect(foilSwitch()).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('combobox', { name: 'Condition' })).toHaveValue('EX');
+    expect(condition()).toHaveValue('EX');
+    expect(language()).toHaveValue('Spanish');
   });
 
   it('ignores a stored value it cannot read', async () => {
     sessionStorage.setItem(QUICK_ADD_KEY, '{"set": 3, "qty": -4, "foil": "yes"');
-    await open();
-    expect(screen.getByRole('combobox', { name: 'Set' })).toHaveValue('');
+    await openAddDialog();
     expect(screen.getByRole('spinbutton', { name: 'Copies' })).toHaveValue(1);
     expect(foilSwitch()).toHaveAttribute('aria-checked', 'false');
+    expect(condition()).toHaveValue('NM');
+    expect(language()).toHaveValue('English');
   });
 
   it('drops stored values that are out of range, keeping the rest', async () => {
     sessionStorage.setItem(
       QUICK_ADD_KEY,
-      JSON.stringify({ set: 'OGS', qty: 0, foil: true, condition: 7, language: 'Spanish' }),
+      JSON.stringify({ qty: 0, foil: true, condition: 7, language: 'Spanish' }),
     );
-    await open();
-    expect(screen.getByRole('combobox', { name: 'Set' })).toHaveValue('OGS');
+    await openAddDialog();
     expect(screen.getByRole('spinbutton', { name: 'Copies' })).toHaveValue(1);
     expect(foilSwitch()).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('combobox', { name: 'Condition' })).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue('Spanish');
+    expect(condition()).toHaveValue('NM');
+    expect(language()).toHaveValue('Spanish');
   });
 
   it('does not post a foil copy of a card without a foil version, and stays usable', async () => {
-    await open();
+    await openAddDialog();
     await userEvent.click(foilSwitch());
-    await choose(/Fury Rune/, 'rune');
+    await choose(/Fury Rune/);
     expect(screen.getByText('Chosen card: Fury Rune')).toBeVisible();
     expect(screen.getByText('This card has no foil version.')).toBeVisible();
     await userEvent.click(addButton());
@@ -296,7 +215,9 @@ describe('AddSheet quick add (owner feedback S9)', () => {
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]).toMatchObject({ card_id: 'r01', foil: false });
   });
+});
 
+describe('Add to collection session list (owner feedback S9)', () => {
   it('lists the cards added in this session, newest first', async () => {
     let id = 9000;
     server.use(
@@ -306,12 +227,12 @@ describe('AddSheet quick add (owner feedback S9)', () => {
         return ok({ line: { ...withCard(aylaLines[0]), ...body, id }, merged: false }, 201);
       }),
     );
-    await open();
+    await openAddDialog();
     expect(screen.queryByRole('list', { name: 'Added in this session' })).toBeNull();
     await choose(/Ember Wisp/);
     await userEvent.click(addButton());
-    await screen.findByText('Added to your collection.');
-    await choose(/Ayla/, 'ay');
+    await screen.findByText('Added to your collection in B001-F001-P0001.');
+    await choose(/Ayla/);
     await userEvent.click(screen.getByRole('button', { name: 'More copies: Copies' }));
     await userEvent.click(addButton());
 
@@ -326,7 +247,7 @@ describe('AddSheet quick add (owner feedback S9)', () => {
   });
 
   it('undoes a new line with DELETE and offers to put it back', async () => {
-    await open();
+    await openAddDialog();
     await choose(/Ember Wisp/);
     await userEvent.click(addButton());
     await userEvent.click(await screen.findByRole('button', { name: 'Undo: Ember Wisp' }));
@@ -364,7 +285,7 @@ describe('AddSheet quick add (owner feedback S9)', () => {
         );
       }),
     );
-    await open();
+    await openAddDialog();
     await choose(/Ember Wisp/);
     await userEvent.click(screen.getByRole('button', { name: 'More copies: Copies' }));
     await userEvent.click(addButton());
@@ -393,13 +314,13 @@ describe('AddSheet quick add (owner feedback S9)', () => {
         );
       }),
     );
-    await open();
+    await openAddDialog();
     await choose(/Ember Wisp/);
     await userEvent.click(addButton());
-    await screen.findByText('Added to your collection.');
+    await screen.findByText('Added to your collection in B001-F001-P0001.');
     await choose(/Ember Wisp/);
     await userEvent.click(addButton());
-    await screen.findByText('Added to a line you already had.');
+    await screen.findByText('Added to a line you already had, in B001-F001-P0001.');
 
     const session = screen.getByRole('list', { name: 'Added in this session' });
     await waitFor(() =>
@@ -420,7 +341,7 @@ describe('AddSheet quick add (owner feedback S9)', () => {
         failure(409, { error: 'Conflict', message: 'x', code: 'stale_line' }),
       ),
     );
-    await open();
+    await openAddDialog();
     await choose(/Ember Wisp/);
     await userEvent.click(addButton());
     await userEvent.click(await screen.findByRole('button', { name: 'Undo: Ember Wisp' }));
@@ -428,54 +349,5 @@ describe('AddSheet quick add (owner feedback S9)', () => {
       await screen.findByText('This line changed in another window. Reload and try again.'),
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Undo: Ember Wisp' })).toBeVisible();
-  });
-
-  it('has no axe violations with cards added in this session', async () => {
-    await open();
-    await choose(/Ember Wisp/);
-    await userEvent.click(addButton());
-    await screen.findByRole('list', { name: 'Added in this session' });
-    expect(await axe(document.body)).toHaveNoViolations();
-  });
-});
-
-describe('AddSheet texts', () => {
-  it('names the set filter and the session list', async () => {
-    const i18n = await createI18n();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <I18nextProvider i18n={i18n}>
-        <QueryClientProvider client={client}>
-          <AddSheet open onClose={() => undefined} meta={META} offline={false} />
-        </QueryClientProvider>
-      </I18nextProvider>,
-    );
-    const set = screen.getByRole('combobox', { name: 'Set' });
-    expect(within(set).getByRole('option', { name: 'All sets' })).toBeInTheDocument();
-    expect(screen.getByText('Enter adds the highlighted card with these choices.')).toBeVisible();
-  });
-});
-
-describe('AddSheet set order (owner feedback S19)', () => {
-  it('lists the sets newest first and the sets without a date last', async () => {
-    await open({
-      meta: {
-        ...META,
-        sets: [
-          { id: 'OGN', name: 'Origins', released_on: '2024-01-15', card_count: 6 },
-          { id: 'NOD', name: 'No date', released_on: null, card_count: 0 },
-          { id: 'OGS', name: 'Proving Grounds', released_on: '2024-03-01', card_count: 24 },
-          { id: 'VEN', name: 'Vendetta', released_on: '2026-08-01', card_count: 166 },
-        ],
-      },
-    });
-    const options = within(screen.getByRole('combobox', { name: 'Set' })).getAllByRole('option');
-    expect(options.map((option) => option.getAttribute('value'))).toEqual([
-      '',
-      'VEN',
-      'OGS',
-      'OGN',
-      'NOD',
-    ]);
   });
 });

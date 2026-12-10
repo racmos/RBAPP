@@ -17,7 +17,9 @@ import { DebouncedInput } from './DebouncedInput';
 import styles from './CatalogFilters.module.css';
 
 const INPUT_DEBOUNCE_MS = 300;
-const FACET_STORAGE_KEY = 'rb_cards_facets';
+/** Where the open groups and the folded panel are remembered: the Cards page or the add dialog. */
+export type CatalogFiltersScope = 'cards' | 'add';
+const facetStorageKey = (scope: CatalogFiltersScope) => `rb_${scope}_facets`;
 
 const GROUP_IDS = [
   'set',
@@ -48,12 +50,14 @@ export type CatalogFiltersProps = {
   resultsRef?: React.RefObject<HTMLElement | null>;
   onClose?: () => void;
   isBusy?: boolean;
+  /** `add`: the add to collection dialog keeps its own open groups (feedback 2026-12-10 S11). */
+  scope?: CatalogFiltersScope;
 };
 
 /** The open sidebar groups: the stored choice, else none (collapsed, feedback 2026-12-10 S12). */
-function readOpenGroups(): GroupId[] {
+function readOpenGroups(scope: CatalogFiltersScope): GroupId[] {
   try {
-    const raw = readStorage(FACET_STORAGE_KEY);
+    const raw = readStorage(facetStorageKey(scope));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -63,8 +67,8 @@ function readOpenGroups(): GroupId[] {
   }
 }
 
-function writeOpenGroups(groups: GroupId[]): void {
-  writeStorage(FACET_STORAGE_KEY, JSON.stringify(groups));
+function writeOpenGroups(scope: CatalogFiltersScope, groups: GroupId[]): void {
+  writeStorage(facetStorageKey(scope), JSON.stringify(groups));
 }
 
 export function CatalogFilters({
@@ -74,6 +78,7 @@ export function CatalogFilters({
   meta,
   facets,
   isBusy,
+  scope = 'cards',
 }: CatalogFiltersProps) {
   const { t } = useTranslation('cards');
   const { label } = useEnumLabel();
@@ -81,12 +86,12 @@ export function CatalogFilters({
   // label is kept for assistive technology only (one visible heading per group, S18 g).
   const inSidebar = mode === 'sidebar';
 
-  const [openGroups, setOpenGroups] = useState<GroupId[]>(() => readOpenGroups());
+  const [openGroups, setOpenGroups] = useState<GroupId[]>(() => readOpenGroups(scope));
 
   const toggleGroup = (id: GroupId) => {
     setOpenGroups((prev) => {
       const next = prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id];
-      writeOpenGroups(next);
+      writeOpenGroups(scope, next);
       return next;
     });
   };
@@ -387,11 +392,11 @@ export function CatalogFilters({
     // Folds away to its toggle (S23). No "Clear filters" here: the active filters row above the
     // results has the only one (S24 r).
     <SidePanel
-      id="cards-filters"
+      id={`${scope}-filters`}
       kind="filters"
       label={t('catalog.filters.title')}
       className={styles.sidebar}
-      data-testid="catalog-sidebar"
+      data-testid={scope === 'cards' ? 'catalog-sidebar' : `${scope}-sidebar`}
       aria-busy={isBusy || undefined}
     >
       <div className={styles.sidebarBody}>

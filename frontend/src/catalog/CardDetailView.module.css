@@ -228,6 +228,13 @@
     font-size: 13px;
   }
 
+  .mineActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
   .manageLink {
     color: var(--accent);
     font-size: 14px;
