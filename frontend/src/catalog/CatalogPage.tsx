@@ -2,14 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { CardListParams, CardSummary } from '@/api/types';
-import {
-  BanBadge,
-  CardHoverZoom,
-  CardImage,
-  DomainPips,
-  PriceTag,
-  cardShape,
-} from '@/components/card';
+import { CardHoverZoom, CardImage, DomainPips, PriceTag, cardShape } from '@/components/card';
 import { Button } from '@/components/ui/Button';
 import { FilterChip } from '@/components/ui/FilterChip';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -671,8 +664,8 @@ function CardTile({ card, search, onBeforeNavigate }: CardTileProps) {
       onClick={onBeforeNavigate}
     >
       <CardHoverZoom card={card} shape={shape} className={styles.tileImage}>
-        {/* The compact ban badge reads the bans in effect: the stamp only the upcoming ones. */}
-        <CardImage card={card} size="tile" shape={shape} decorative banAnnounce="upcoming" />
+        {/* The banned stamp is the tile's only ban mark (no badge over the art): it reads every ban. */}
+        <CardImage card={card} size="tile" shape={shape} decorative />
         {card.owned.total > 0 && (
           <span className={styles.ownedBadge} aria-hidden="true">
             ×{card.owned.total}
@@ -681,9 +674,6 @@ function CardTile({ card, search, onBeforeNavigate }: CardTileProps) {
         {card.owned.total > 0 && (
           <span className="sr-only">{t('catalog.owned', { count: card.owned.total })}</span>
         )}
-        <span className={styles.banBadge}>
-          <BanBadge bans={card.bans} variant="compact" />
-        </span>
       </CardHoverZoom>
       <span className={styles.tileName}>{card.name}</span>
       <span className={styles.tileId}>

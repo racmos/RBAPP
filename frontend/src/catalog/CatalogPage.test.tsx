@@ -14,8 +14,8 @@ function signedInApi() {
   server.use(http.get(`${API}/auth/session`, () => signedInSession()));
 }
 
-// Owner request 2026-12-10: banned cards carry the BANNED stamp on their image. The compact
-// ban badge already reads the bans in effect, so the stamp only reads the upcoming ones.
+// Owner request 2026-12-10: banned cards carry the BANNED stamp on their image. The stamp is the
+// only ban mark of a grid tile (no compact badge over the art), so it reads every ban.
 function bannedListApi() {
   const banned = { ...champion, upcoming_bans: { '2v2': '2026-11-23' } };
   const upcoming = {
@@ -41,10 +41,17 @@ describe('CatalogPage banned stamp', () => {
     await renderApp({ path: '/cards', width: 390 });
     const ayla = await screen.findByRole('link', { name: /Ayla/ }, LONG);
     const wisp = screen.getByRole('link', { name: /Ember Wisp/ });
-    expect(ayla.querySelector('[data-ban-stamp]')).toHaveAttribute('data-tone', 'banned');
-    expect(ayla.querySelector('[data-ban-stamp] .sr-only')?.textContent).toBe(
-      'Banned in 2v2 from 23 Nov 2026',
+    const stamp = ayla.querySelector('[data-ban-stamp]')!;
+    expect(stamp).toHaveAttribute('data-tone', 'banned');
+    expect(stamp.querySelector('.sr-only')?.textContent).toBe(
+      'Banned in 1v1. Banned in 2v2 from 23 Nov 2026',
     );
+    // no compact ban badge over the art: every ban text of the tile is inside the stamp
+    const banTexts = [...ayla.querySelectorAll('*')].filter(
+      (el) => el.children.length === 0 && /1v1|2v2/.test(el.textContent ?? ''),
+    );
+    expect(banTexts.length).toBeGreaterThan(0);
+    expect(banTexts.every((el) => stamp.contains(el))).toBe(true);
     expect(ayla).not.toHaveTextContent(/Banned in 1v1.*Banned in 1v1/);
     expect(wisp.querySelector('[data-ban-stamp]')).toHaveAttribute('data-tone', 'upcoming');
     const others = screen.getAllByRole('link').filter((link) => link !== ayla && link !== wisp);
