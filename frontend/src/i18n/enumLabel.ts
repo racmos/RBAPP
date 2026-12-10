@@ -8,7 +8,9 @@ export function useEnumLabel() {
   const { t } = useTranslation('enums');
 
   const label = useCallback(
-    (kind: EnumKind, value: string): string => {
+    (kind: EnumKind, value: string | null | undefined): string => {
+      // A catalog value can be empty (a token Riot has not described yet): no label, no crash.
+      if (value == null) return '';
       const key = `${kind}.${value}`;
       // Typed resources reject dynamic keys; cast to string for runtime lookup.
       const translated = (t as (k: string) => string)(key);
@@ -21,7 +23,7 @@ export function useEnumLabel() {
   /** The base types of a card as written: both of a two-type card ("Unit Gear", 2026-12-02,
    * `CardSummary.types`), else the one `type`. */
   const typesLabel = useCallback(
-    (type: string, types?: readonly string[]): string =>
+    (type: string | null | undefined, types?: readonly string[]): string =>
       types && types.length > 1
         ? types.map((value) => label('type', value)).join(' ')
         : label('type', type),
@@ -29,7 +31,11 @@ export function useEnumLabel() {
   );
 
   const typeLabel = useCallback(
-    (supertype: string | null, type: string, types?: readonly string[]): string => {
+    (
+      supertype: string | null,
+      type: string | null | undefined,
+      types?: readonly string[],
+    ): string => {
       const typeLabelValue = typesLabel(type, types);
       return supertype ? `${label('supertype', supertype)} ${typeLabelValue}` : typeLabelValue;
     },
