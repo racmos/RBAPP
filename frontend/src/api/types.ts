@@ -313,7 +313,8 @@ export type CardListParams = {
   sort?: CardListSort;
   dir?: 'asc' | 'desc';
   page?: number;
-  per_page?: 48 | 96 | 192;
+  /** 1-200 (default 50); the Cards page offers 50, 100 and 200, the deck browser asks for 48. */
+  per_page?: number;
 };
 
 export type CardFacets = {

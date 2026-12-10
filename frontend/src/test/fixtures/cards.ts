@@ -153,7 +153,7 @@ export const cardList = {
   items: [champion, foilCommon, basicRune, token, noImage, noPrice],
   meta: {
     page: 1,
-    per_page: 48,
+    per_page: 50,
     total: 6,
     pages: 1,
     facets: {

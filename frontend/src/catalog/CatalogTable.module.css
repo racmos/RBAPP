@@ -31,13 +31,21 @@
   }
 
   .imageCell {
-    width: 48px;
+    width: 64px;
     padding: 4px;
   }
 
-  .imageCell img {
+  /* The fixed card box (S3): 40 px wide, a battlefield 56 px wide and as tall as it fits. */
+  .thumb {
     width: 40px;
-    height: auto;
+  }
+
+  .thumbWide {
+    width: 56px;
+  }
+
+  .thumb > *,
+  .thumbWide > * {
     border-radius: var(--radius-sm);
   }
 

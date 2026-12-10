@@ -82,7 +82,7 @@ class CardListQuery(BaseModel, extra='ignore'):
                   'rarity', 'energy', 'power', 'might'] = 'number'
     dir: Literal['asc', 'desc'] = 'asc'
     page: int = Field(default=1, ge=1, le=10000)
-    per_page: int = Field(default=48, ge=1, le=192)
+    per_page: int = Field(default=50, ge=1, le=200)
 
     @field_validator('set', 'domain', 'type', 'supertype', 'exclude_supertype',
                      'rarity', 'tag', mode='after')

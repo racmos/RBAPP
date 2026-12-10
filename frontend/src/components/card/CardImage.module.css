@@ -1,6 +1,7 @@
 @layer components {
+  /* One fixed box for every card, whatever the size of its file (owner feedback 2026-12-10 S3). */
   .box {
-    aspect-ratio: 352 / 492;
+    aspect-ratio: 63 / 88;
     border-radius: 11px;
     container-type: inline-size;
     overflow: hidden;
@@ -10,9 +11,14 @@
       var(--shadow);
   }
 
+  /* Two classes: wins over the placeholder's own box. */
+  .box[data-shape='landscape'] {
+    aspect-ratio: 88 / 63;
+  }
+
   .image {
     width: 100%;
-    height: auto;
+    height: 100%;
     object-fit: cover;
     display: block;
   }

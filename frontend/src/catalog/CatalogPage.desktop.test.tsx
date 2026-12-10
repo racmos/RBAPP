@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -32,15 +32,29 @@ describe('CatalogPage desktop (F2-i S2, S3)', () => {
     expect(
       screen.getAllByText('6 cards').some((el) => el.closest('form, [class*="toolbar"]')),
     ).toBe(true);
-    expect(screen.getByLabelText('Per page')).toHaveValue('48');
+    // owner feedback 2026-12-10 S4: 50, 100 or 200, 50 by default
+    const perPage = screen.getByLabelText('Per page');
+    expect(perPage).toHaveValue('50');
+    expect(
+      within(perPage)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['50', '100', '200']);
   });
 
-  it('changes per_page to 96 and resets the page to 1', async () => {
+  it('changes per_page to 100 and resets the page to 1', async () => {
     signedInApi();
     const { where } = await renderApp({ path: '/cards?page=2', width: 1280 });
     await screen.findByRole('link', { name: /Ayla/ }, LONG);
-    await userEvent.selectOptions(await screen.findByLabelText('Per page'), '96');
-    await waitFor(() => expect(where()).toBe('/cards?per_page=96'), LONG);
+    await userEvent.selectOptions(await screen.findByLabelText('Per page'), '100');
+    await waitFor(() => expect(where()).toBe('/cards?per_page=100'), LONG);
+  });
+
+  it('an old page size in the URL opens with 50', async () => {
+    signedInApi();
+    await renderApp({ path: '/cards?per_page=96', width: 1280 });
+    await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    expect(screen.getByLabelText('Per page')).toHaveValue('50');
   });
 
   it('keeps a change that the page has not rendered yet (L6)', async () => {
@@ -51,10 +65,10 @@ describe('CatalogPage desktop (F2-i S2, S3)', () => {
     const dir = screen.getByRole('button', { name: 'Descending order' });
     // the router applies a navigation in a transition: the second change comes before the render
     act(() => {
-      fireEvent.change(perPage, { target: { value: '96' } });
+      fireEvent.change(perPage, { target: { value: '100' } });
       fireEvent.click(dir);
     });
-    await waitFor(() => expect(where()).toBe('/cards?dir=desc&per_page=96'), LONG);
+    await waitFor(() => expect(where()).toBe('/cards?dir=desc&per_page=100'), LONG);
   }, 20000);
 
   it('switches to table view and persists it in localStorage', async () => {
@@ -73,7 +87,8 @@ describe('CatalogPage desktop (F2-i S2, S3)', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it('shows the preview empty state when there are no results at 1680 px', async () => {
+  // Owner feedback 2026-12-10 S1: no preview panel, even with no results.
+  it('shows the empty state and no preview when there are no results at 1680 px', async () => {
     signedInApi();
     server.use(
       http.get(`${API}/cards`, () =>
@@ -85,7 +100,8 @@ describe('CatalogPage desktop (F2-i S2, S3)', () => {
       ),
     );
     await renderApp({ path: '/cards', width: 1680 });
-    expect(await screen.findByText('Select a card to preview it here.', {}, LONG)).toBeVisible();
+    expect(await screen.findByText('No card matches the filters', {}, LONG)).toBeVisible();
+    expect(screen.queryByRole('complementary', { name: 'Preview' })).toBeNull();
   });
 
   it('dims the sidebar counts only after 300 ms in flight', async () => {
@@ -141,14 +157,13 @@ describe('CatalogPage side panels (owner feedback S23)', () => {
     expect(screen.getByTestId('catalog-sidebar')).toHaveAttribute('data-collapsed');
   });
 
-  it('folds the wide preview away', async () => {
+  // Owner feedback 2026-12-10 S1: the preview and its arrow are gone; the filters still fold.
+  it('has only the filters toggle at 1700 px, no preview toggle', async () => {
     signedInApi();
     await renderApp({ path: '/cards', width: 1700 });
-    await screen.findByRole('button', { name: /Ayla/ }, LONG);
-    await expectCollapsible(
-      screen.getByRole('complementary', { name: 'Preview' }),
-      { hide: 'Hide preview', show: 'Show preview' },
-      'rb_panel_cards-preview_v1',
-    );
+    await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    expect(screen.getByRole('button', { name: 'Hide filters' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hide preview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show preview' })).toBeNull();
   });
 });

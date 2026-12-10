@@ -226,7 +226,7 @@ and yields an empty result):
 | `sort` | `number` \| `name` \| `price` \| `trend_7d` \| `trend_30d` \| `rarity` \| `energy` \| `power` \| `might` | `number` |
 | `dir` | `asc` \| `desc` | `asc` |
 | `page` | int 1-10000 | 1 |
-| `per_page` | int 1-192 | 48 |
+| `per_page` | int 1-200 | 50 (the Cards page offers 50, 100 and 200) |
 
 Filter rules (case-insensitive; OR inside a parameter, AND across parameters):
 `q` matches name/tag substring, `card_id`, `key` (`OGN-79a`), or the card `number`

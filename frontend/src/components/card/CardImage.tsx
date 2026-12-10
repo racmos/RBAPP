@@ -8,9 +8,14 @@ type CardImageCard = Pick<
   'name' | 'image_src' | 'image_thumb_src' | 'domains' | 'type' | 'supertype' | 'energy' | 'might'
 >;
 
+/** `landscape`: a battlefield, printed sideways (owner feedback 2026-12-10 S3). */
+export type CardShape = 'portrait' | 'landscape';
+
 type CardImageProps = {
   card: CardImageCard;
   size: 'thumb' | 'tile' | 'full';
+  /** The box: 63:88 for every card (default), 88:63 for a battlefield. */
+  shape?: CardShape;
   decorative?: boolean;
   priority?: boolean;
   className?: string;
@@ -26,7 +31,14 @@ function initialState(card: CardImageCard, size: CardImageProps['size']): LoadSt
   return src ? { kind: 'initial', src } : { kind: 'placeholder' };
 }
 
-export function CardImage({ card, size, decorative, priority, className }: CardImageProps) {
+export function CardImage({
+  card,
+  size,
+  shape = 'portrait',
+  decorative,
+  priority,
+  className,
+}: CardImageProps) {
   const [state, setState] = useState<LoadState>(() => initialState(card, size));
 
   // Reset the load state when the image identity changes.
@@ -41,6 +53,7 @@ export function CardImage({ card, size, decorative, priority, className }: CardI
       <CardArtPlaceholder
         card={card}
         decorative={decorative}
+        shape={shape}
         className={[styles.box, className].filter(Boolean).join(' ')}
       />
     );
@@ -55,12 +68,12 @@ export function CardImage({ card, size, decorative, priority, className }: CardI
   };
 
   return (
-    <div className={[styles.box, className].filter(Boolean).join(' ')}>
+    <div className={[styles.box, className].filter(Boolean).join(' ')} data-shape={shape}>
       <img
         src={state.src}
         alt={decorative ? '' : card.name}
-        width={352}
-        height={492}
+        width={shape === 'landscape' ? 492 : 352}
+        height={shape === 'landscape' ? 352 : 492}
         decoding="async"
         loading={priority ? 'eager' : 'lazy'}
         className={styles.image}

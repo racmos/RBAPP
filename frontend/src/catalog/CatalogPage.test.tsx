@@ -98,13 +98,16 @@ describe('CatalogPage (F2-h AC3, AC4, AC7)', () => {
     await waitFor(() => expect(where()).toBe('/cards?sort=name&dir=desc'), LONG);
   });
 
-  it('toggles grid/list view and persists in localStorage', async () => {
+  // Owner feedback 2026-12-10 S5: the List view is gone; Grid and Table stay.
+  it('shows the grid with no List view at 390 px', async () => {
     signedInApi();
     await renderApp({ path: '/cards', width: 390 });
-    await screen.findByRole('list', { name: 'Results' }, LONG);
-    await userEvent.click(screen.getByRole('radio', { name: 'List' }));
-    expect(screen.getByRole('list', { name: 'Results' })).toHaveAttribute('data-view', 'list');
-    expect(window.localStorage.getItem('rb_cards_view')).toBe('list');
+    expect(await screen.findByRole('list', { name: 'Results' }, LONG)).toHaveAttribute(
+      'data-view',
+      'grid',
+    );
+    expect(screen.getByRole('radio', { name: 'Grid' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: 'List' })).toBeNull();
   });
 
   it('tile links keep the search string', async () => {

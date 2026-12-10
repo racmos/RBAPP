@@ -71,11 +71,14 @@ describe('CatalogTable (F2-i S4)', () => {
     expect(link).toHaveAttribute('href', '/riftbound/app/cards/OGN/79');
   });
 
-  it('falls back from stored table to list below 860 px', async () => {
+  it('falls back from stored table to the grid below 860 px', async () => {
     window.localStorage.setItem('rb_cards_view', 'table');
     signedInApi();
     await renderApp({ path: '/cards', width: 390 });
-    expect(await screen.findByRole('list', { name: 'Results' }, LONG)).toBeVisible();
+    expect(await screen.findByRole('list', { name: 'Results' }, LONG)).toHaveAttribute(
+      'data-view',
+      'grid',
+    );
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });

@@ -1,10 +1,13 @@
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardListParams } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
+import { Input } from '@/components/ui/Input';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
+import { PER_PAGE_OPTIONS, type CatalogPerPage } from './params';
 import styles from './CatalogToolbar.module.css';
 
 const SORT_KEYS: Array<NonNullable<CardListParams['sort']>> = [
@@ -19,7 +22,12 @@ const SORT_KEYS: Array<NonNullable<CardListParams['sort']>> = [
   'might',
 ];
 
-const PER_PAGE_OPTIONS = [48, 96, 192] as const;
+/** Cards per row of the grid (owner feedback 2026-12-10 S7). */
+export const MIN_COLUMNS = 1;
+export const MAX_COLUMNS = 8;
+export const DEFAULT_COLUMNS = 6;
+
+export type CatalogView = 'grid' | 'table';
 
 export type CatalogToolbarProps = {
   activeCount: number;
@@ -28,14 +36,17 @@ export type CatalogToolbarProps = {
   showPageSize: boolean;
   sort: string;
   dir: 'asc' | 'desc';
-  view: 'grid' | 'list' | 'table';
-  perPage: 48 | 96 | 192;
+  view: CatalogView;
+  perPage: CatalogPerPage;
   tableEnabled: boolean;
+  /** Cards per row; the control shows only when `onColumnsChange` is given. */
+  columns: number;
   onOpenFilters: () => void;
   onSortChange: (sort: CardListParams['sort']) => void;
   onDirChange: (dir: 'asc' | 'desc') => void;
-  onViewChange: (view: 'grid' | 'list' | 'table') => void;
-  onPerPageChange: (perPage: 48 | 96 | 192) => void;
+  onViewChange: (view: CatalogView) => void;
+  onPerPageChange: (perPage: CatalogPerPage) => void;
+  onColumnsChange?: (columns: number) => void;
 };
 
 export function CatalogToolbar({
@@ -48,11 +59,13 @@ export function CatalogToolbar({
   view,
   perPage,
   tableEnabled,
+  columns,
   onOpenFilters,
   onSortChange,
   onDirChange,
   onViewChange,
   onPerPageChange,
+  onColumnsChange,
 }: CatalogToolbarProps) {
   const { t } = useTranslation('cards');
 
@@ -115,7 +128,7 @@ export function CatalogToolbar({
             <Select
               {...props}
               value={perPage}
-              onChange={(event) => onPerPageChange(Number(event.target.value) as 48 | 96 | 192)}
+              onChange={(event) => onPerPageChange(Number(event.target.value) as CatalogPerPage)}
             >
               {PER_PAGE_OPTIONS.map((value) => (
                 <option key={value} value={value}>
@@ -131,12 +144,68 @@ export function CatalogToolbar({
         label={t('catalog.view.label')}
         options={[
           { value: 'grid', label: t('catalog.view.grid') },
-          { value: 'list', label: t('catalog.view.list') },
           { value: 'table', label: t('catalog.view.table'), disabled: !tableEnabled },
         ]}
         value={view}
         onChange={onViewChange}
       />
+
+      {onColumnsChange && <CardsPerRow value={columns} onChange={onColumnsChange} />}
+    </div>
+  );
+}
+
+function isColumnCount(value: number): boolean {
+  return Number.isInteger(value) && value >= MIN_COLUMNS && value <= MAX_COLUMNS;
+}
+
+/** A slider and a number box that move together (S7). A number out of 1-8 is not applied. */
+function CardsPerRow({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const { t } = useTranslation('cards');
+  const id = useId();
+  const [draft, setDraft] = useState(String(value));
+  const [shown, setShown] = useState(value);
+  // The slider moved: the box follows.
+  if (shown !== value) {
+    setShown(value);
+    setDraft(String(value));
+  }
+
+  const type = (text: string) => {
+    setDraft(text);
+    const next = Number(text);
+    if (text.trim() !== '' && isColumnCount(next)) onChange(next);
+  };
+
+  return (
+    <div className={styles.perRow}>
+      <label htmlFor={id} className={styles.perRowLabel}>
+        {t('catalog.columns.label')}
+      </label>
+      <div className={styles.perRowControls}>
+        <input
+          id={id}
+          type="range"
+          className={styles.perRowRange}
+          min={MIN_COLUMNS}
+          max={MAX_COLUMNS}
+          step={1}
+          value={value}
+          onChange={(event) => onChange(Number(event.target.value))}
+        />
+        <Input
+          type="number"
+          inputMode="numeric"
+          className={styles.perRowNumber}
+          min={MIN_COLUMNS}
+          max={MAX_COLUMNS}
+          step={1}
+          aria-label={t('catalog.columns.number')}
+          value={draft}
+          onChange={(event) => type(event.target.value)}
+          onBlur={() => setDraft(String(value))}
+        />
+      </div>
     </div>
   );
 }

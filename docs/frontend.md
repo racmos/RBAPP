@@ -1259,10 +1259,7 @@ Page-level catalog code lives in `frontend/src/catalog/` (one folder per screen,
   at 1240–1440 px), so nothing is clipped. In table view the page asks for the wide width
   (`data-width="wide"`). Sortable headers with `aria-sort` (price and trends start descending).
   Numbers use `tabular-nums`.
-- `CatalogPreview` — the ≥ 1600 px third column (a `SidePanel`, `cards-preview`): art, prices + foil, 30-day `Sparkline`
-  (`useCardPrices(…, '30d')`), owned and a link opening the modal; tiles become `aria-pressed`
-  buttons selecting via the `selected` URL param (default: first result); empty results show
-  `preview.empty`.
+- Cards page (visual feedback 2026-12-10, Prueba A): there is no preview column any more (`CatalogPreview` was removed): every grid tile and table row is a link that opens the card detail. Views are Grid and Table only (`rb_cards_view` `grid` | `table`; a stored `list` opens the grid). Per page is 50, 100 or 200 (default 50; an old 48/96/192 falls back to 50). In grid view, from 860 px, a slider plus a number box (1 to 8, `rb_cards_cols`, default 6) set the cards per row. Every card image box is one 63:88 box (`CardImage` `shape="portrait"`, image `height: 100%` + `object-fit: cover`); Battlefields use the 88:63 `landscape` shape (`cardShape(card)`) and the grid shows the page's Battlefields in their own "Battlefields" section below the other cards. `CardHoverZoom` (`components/card`) shows the full image 320 px wide on a mouse hover (`(hover: hover)` only) over a grid tile image and a table image cell. The filter groups start collapsed when `rb_cards_facets` holds nothing.
 - `CardDetailRoute` — the `/cards/:setId/:cardId` route: reads the outlet context (`page` or
   `modal` with `siblings` + `onClose`), handles loading/404/error states and the modal presentation
   (prev/next through siblings, Esc/backdrop/× close).
@@ -1275,7 +1272,7 @@ Page-level catalog code lives in `frontend/src/catalog/` (one folder per screen,
 - Two-type cards (owner decision 2026-12-02): a card stored as "Unit Gear" has `type` Unit (the
   primary one) and `types` `['Unit', 'Gear']` (`CardSummary.types`). `useEnumLabel().typeLabel(
   supertype, type, types)` and `typesLabel(type, types)` write every type in the stored order, so
-  the card detail (header and Attributes), the catalog list, grid placeholder, table, preview and
+  the card detail (header and Attributes), the catalog grid placeholder, table and
   the card search show "Unit Gear" ("Champion Unit Gear" with a supertype). `GET /cards` lists the
   card under both type filters (Unit and Gear), so the catalog filters and the deck card browser
   find it under either. `CardMini`, the deck rows and the deck stats keep the primary type: a
@@ -1309,8 +1306,8 @@ Page-level catalog code lives in `frontend/src/catalog/` (one folder per screen,
   5-minute stale) for the catalog. List endpoints keep `meta` via `requestWithMeta` (the F2-c
   envelope carries `meta` next to `data`).
 
-Device storage keys: `rb_cards_view` (`grid` | `list` | `table`), `rb_cards_facets` (open filter
-  groups), `rb_price_range` (chart range), `rb_cards_scroll` (scroll per search string),
+Device storage keys: `rb_cards_view` (`grid` | `table`), `rb_cards_cols` (cards per row, 1 to 8), `rb_cards_facets` (open filter
+  groups, none open by default), `rb_price_range` (chart range), `rb_cards_scroll` (scroll per search string),
   `rb_panel_<id>_v1` (folded side panels, see "Shared primitives") — all
   through `lib/storage.ts`, invalid values fall back to defaults.
 - `context.ts` — the outlet context type (`presentation`, `siblings`, `onClose`).
