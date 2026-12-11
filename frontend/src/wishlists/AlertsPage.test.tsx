@@ -78,7 +78,12 @@ describe('Price alerts (F4-g-2): the list', () => {
     await userEvent.click(screen.getByRole('switch', { name: 'Unread only' }));
     await waitFor(() => expect(where()).toBe(`${PATH}?unread=true`), LONG);
     expect(await screen.findByRole('heading', { name: 'Ember Wisp' }, LONG)).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Spark Token' })).toBeNull();
+    // "Ember Wisp" is in the list before and after the filter: wait for the filtered list to
+    // replace the old one instead of checking at once (a race that failed under load).
+    await waitFor(
+      () => expect(screen.queryByRole('heading', { name: 'Spark Token' })).toBeNull(),
+      LONG,
+    );
     expect(state.sent.some((request) => request.search.includes('unread=true'))).toBe(true);
   }, 20000);
 
