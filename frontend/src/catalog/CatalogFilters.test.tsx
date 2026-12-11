@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { axe } from 'vitest-axe';
 import { API, ok, signedInSession } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
@@ -36,17 +37,101 @@ function openAllGroups() {
 }
 
 describe('CatalogFilters (F2-i S1)', () => {
-  it('opens the filter sheet below 1240 px; groups are not collapsible there', async () => {
+  // Owner feedback 2026-12-10 S12: the sheet has the sidebar's collapsible groups, collapsed.
+  it('opens the filter sheet below 1240 px with every group collapsed', async () => {
     signedInApi();
     await renderApp({ path: '/cards', width: 390 });
     await screen.findByRole('link', { name: /Ayla/ }, LONG);
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
-    expect(await screen.findByRole('dialog', { name: 'Filters' }, LONG)).toBeVisible();
+    const dialog = await screen.findByRole('dialog', { name: 'Filters' }, LONG);
+    expect(dialog).toBeVisible();
     expect(screen.getByRole('button', { name: 'Show 6 cards' })).toBeVisible();
-    const setLegend = screen.getByText('Set');
-    expect(setLegend.closest('button')).toBeNull();
-    expect(screen.queryAllByRole('button', { expanded: true })).toHaveLength(0);
+    const toggles = within(dialog)
+      .getAllByRole('button')
+      .filter((button) => GROUP_TITLES.includes(button.textContent ?? ''));
+    expect(toggles.map((button) => button.textContent)).toEqual(
+      GROUP_TITLES.filter((title) => title !== 'Base printing only'),
+    );
+    for (const toggle of toggles) {
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveAttribute('aria-controls');
+    }
+    expect(within(dialog).queryByRole('checkbox', { name: /Origins/ })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Fury (3)' })).toBeNull();
+    // the base switch is named by its own label, so it stays a plain control
+    expect(within(dialog).getByRole('switch', { name: 'Base printing only' })).toBeVisible();
   });
+
+  it('opens a sheet group, remembers it in rb_cards_facets, and the stored choice wins', async () => {
+    signedInApi();
+    const { unmount } = await renderApp({ path: '/cards', width: 390 });
+    await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Filters' }, LONG);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Domain' }));
+    expect(within(dialog).getByRole('button', { name: 'Domain' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Fury (3)' })).toBeVisible();
+    expect(JSON.parse(window.localStorage.getItem('rb_cards_facets')!)).toEqual(['domain']);
+    unmount();
+    await renderApp({ path: '/cards', width: 390 });
+    await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    dialog = await screen.findByRole('dialog', { name: 'Filters' }, LONG);
+    expect(within(dialog).getByRole('button', { name: 'Domain' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Set' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+  }, 20000);
+
+  it('marks a collapsed group that is filtering, in the sidebar and the sheet', async () => {
+    signedInApi();
+    const { unmount } = await renderApp({
+      path: '/cards?domain=Fury&domain=Calm&energy_min=2',
+      width: 1280,
+    });
+    await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    const sidebar = screen.getByTestId('catalog-sidebar');
+    const domain = within(sidebar).getByRole('button', { name: /^Domain/ });
+    expect(domain).toHaveAttribute('aria-expanded', 'false');
+    expect(domain).toHaveAccessibleName('Domain (2 active filters)');
+    expect(within(domain).getByText('2')).toBeVisible();
+    expect(within(sidebar).getByRole('button', { name: /^Energy cost/ })).toHaveAccessibleName(
+      'Energy cost (1 active filter)',
+    );
+    expect(within(sidebar).getByRole('button', { name: 'Set' })).toHaveAccessibleName('Set');
+    unmount();
+    await renderApp({ path: '/cards?rarity=Rare', width: 390 });
+    await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    await userEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Filters' }, LONG);
+    expect(within(dialog).getByRole('button', { name: /^Rarity/ })).toHaveAccessibleName(
+      'Rarity (1 active filter)',
+    );
+  }, 20000);
+
+  it('is axe clean with the groups collapsed and open, at 1280 and 390 px', async () => {
+    signedInApi();
+    const wide = await renderApp({ path: '/cards?domain=Fury', width: 1280 });
+    await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    expect(await axe(wide.container)).toHaveNoViolations();
+    await userEvent.click(screen.getByRole('button', { name: /^Domain/ }));
+    expect(await axe(wide.container)).toHaveNoViolations();
+    wide.unmount();
+    await renderApp({ path: '/cards', width: 390 });
+    await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Filters' }, LONG);
+    expect(await axe(dialog)).toHaveNoViolations();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Collection' }));
+    expect(await axe(dialog)).toHaveNoViolations();
+  }, 30000);
 
   it('renders in the sidebar at 1280 px and the sheet button is gone', async () => {
     signedInApi();
@@ -210,7 +295,14 @@ describe('CatalogFilters headings (owner feedback S18 g)', () => {
     await screen.findByRole('link', { name: /Ayla/ }, LONG);
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
     const dialog = await screen.findByRole('dialog', { name: 'Filters' }, LONG);
-    expectVisibleLabel(within(dialog).getByRole('radiogroup', { name: 'Collection' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Collection' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Domain' }));
+    // the group heading names the owned tri-state (S12: one visible heading per group)
+    const owned = within(dialog).getByRole('radiogroup', { name: 'Collection' });
+    expectVisibleLabel(owned);
+    expect(document.getElementById(owned.getAttribute('aria-labelledby')!)!.closest('button')).toBe(
+      within(dialog).getByRole('button', { name: 'Collection' }),
+    );
     expectVisibleLabel(within(dialog).getByRole('radiogroup', { name: 'Match' }));
   });
 
@@ -220,6 +312,9 @@ describe('CatalogFilters headings (owner feedback S18 g)', () => {
     await screen.findByRole('link', { name: /Ayla/ }, LONG);
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
     const dialog = await screen.findByRole('dialog', { name: 'Filters' }, LONG);
+    for (const title of ['Domain', 'Type', 'Supertype', 'Rarity']) {
+      await userEvent.click(within(dialog).getByRole('button', { name: title }));
+    }
     for (const title of ['Domain', 'Type', 'Supertype', 'Rarity']) {
       expect(shown(dialog, title), title).toHaveLength(1);
     }
@@ -240,6 +335,7 @@ describe('CatalogFilters numeric ranges', () => {
     await screen.findByRole('link', { name: /Ayla/ }, LONG);
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
     const dialog = await screen.findByRole('dialog', { name: 'Filters' }, LONG);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Energy cost' }));
     const energy = within(dialog).getByRole('group', { name: 'Energy cost' });
     const min = within(energy).getByLabelText('Min');
     await userEvent.type(min, '12');

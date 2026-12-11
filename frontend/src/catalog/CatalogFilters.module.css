@@ -20,54 +20,6 @@
     overflow-y: auto;
   }
 
-  .collapsible {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .groupToggle {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 600;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .groupToggle:hover {
-    color: var(--accent);
-  }
-
-  .chevron {
-    transform: rotate(-90deg);
-    transition: transform 150ms ease;
-  }
-
-  .chevronOpen {
-    transform: rotate(90deg);
-    transition: transform 150ms ease;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .chevron,
-    .chevronOpen {
-      transition: none;
-    }
-  }
-
-  .groupContent {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
   .group {
     margin: 0;
     padding: 0;

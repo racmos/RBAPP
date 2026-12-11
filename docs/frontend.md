@@ -1314,7 +1314,7 @@ Page-level catalog code lives in `frontend/src/catalog/` (one folder per screen,
   envelope carries `meta` next to `data`).
 
 Device storage keys: `rb_cards_view` (`grid` | `table`), `rb_cards_cols` (cards per row, 1 to 8), `rb_cards_facets` (open filter
-  groups, none open by default), `rb_price_range` (chart range), `rb_cards_scroll` (scroll per search string),
+  groups, none open by default), `rb_collection_facets` (the same for the Collection filters), `rb_price_range` (chart range), `rb_cards_scroll` (scroll per search string),
   `rb_panel_<id>_v1` (folded side panels, see "Shared primitives") — all
   through `lib/storage.ts`, invalid values fall back to defaults.
 - `context.ts` — the outlet context type (`presentation`, `siblings`, `onClose`).
@@ -1371,7 +1371,10 @@ layout on a desktop.
   `playset_size`, empty = 3). Condition and language labels live in the `enums` namespace.
 - From 1240 px (F3-h) `CollectionPage` renders `CollectionDesktop` instead of `CollectionMobile`; both use
   `useCollectionScreen` (URL params, the list, the open sheets). Desktop (`data-width="wide"`): sticky
-  facet sidebar (`CollectionFilters variant="sidebar"` in a `SidePanel`, `collection-filters`; Foil,
+  facet sidebar (`CollectionFilters variant="sidebar"` in a `SidePanel`, `collection-filters`; owner feedback 2026-12-10 S12: every group is a
+  collapsible group like the Cards filters (`components/ui/CollapsibleGroup`, header button + chevron, a count next to the name when it is
+  filtering), all collapsed until opened, the open groups remembered in `rb_collection_facets` and shared by the sidebar and the phone
+  sheet; the Cards filter sheet below 1240 px uses the same collapsible groups, collapsed by default; Foil,
   En venta and Con precio de compra show their label, S24), `SummaryBand` (value, cost, profit in € and % with a written
   sign, lines, unique, on sale, % foil), toolbar (count, sort, direction, page size 25/50/100/200,
   grid/table; table is the default when the preference is Auto), and `CollectionTable`.

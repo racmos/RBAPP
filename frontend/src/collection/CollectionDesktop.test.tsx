@@ -57,6 +57,9 @@ describe('CollectionDesktop at 1280 px (F3-h S1-S3)', () => {
     expect(await table()).toBeVisible();
     // sidebar with group counts
     const sidebar = screen.getByRole('complementary', { name: 'Filter collection' });
+    // the groups start collapsed (feedback 2026-12-10 S12): open the two checked here
+    await userEvent.click(within(sidebar).getByRole('button', { name: 'Set' }));
+    await userEvent.click(within(sidebar).getByRole('button', { name: 'Rarity' }));
     // the chips come from /meta/game, which can answer after the table: wait for them
     expect(await within(sidebar).findByRole('button', { name: /OGN/ }, LONG)).toHaveTextContent(
       '3',
@@ -103,6 +106,29 @@ describe('CollectionDesktop at 1280 px (F3-h S1-S3)', () => {
     signedIn();
     const { container } = await renderApp({ path: '/collection', width: 1280 });
     await table();
+    expect(await axe(container)).toHaveNoViolations();
+  }, 30000);
+
+  // Owner feedback 2026-12-10 S12: the sidebar groups look like the Cards filters, collapsed.
+  it('starts with the sidebar groups collapsed, marks the filtering ones, remembers the open ones', async () => {
+    signedIn();
+    const { container } = await renderApp({ path: '/collection?foil=foil', width: 1280 });
+    await table();
+    const sidebar = screen.getByRole('complementary', { name: 'Filter collection' });
+    for (const name of ['Set', 'Domain', 'Type', 'Rarity', 'On sale', 'Condition', 'Language']) {
+      expect(within(sidebar).getByRole('button', { name }), name).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+    }
+    const foil = within(sidebar).getByRole('button', { name: /^Foil/ });
+    expect(foil).toHaveAccessibleName('Foil (1 active filter)');
+    expect(within(sidebar).queryByRole('radiogroup')).toBeNull();
+    // the panel keeps its own hide/show toggle
+    expect(within(sidebar).getByRole('button', { name: 'Hide filters' })).toBeInTheDocument();
+    await userEvent.click(foil);
+    expect(within(sidebar).getByRole('radio', { name: 'Foil only' })).toBeChecked();
+    expect(JSON.parse(window.localStorage.getItem('rb_collection_facets')!)).toEqual(['foil']);
     expect(await axe(container)).toHaveNoViolations();
   }, 30000);
 });
