@@ -43,6 +43,8 @@ export function toDeckCard(card: CardSummary): DeckCard {
     is_base: card.is_base,
     market: card.price?.market ?? null,
     owned_total: card.owned.total,
+    bans: card.bans,
+    upcoming_bans: card.upcoming_bans,
     tags: card.tags,
     energy: card.energy,
     power: card.power,

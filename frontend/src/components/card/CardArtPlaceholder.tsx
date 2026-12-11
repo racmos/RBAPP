@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { CardSummary } from '@/api/types';
 import { shadeHex } from '@/lib/color';
 import { domainColor } from '@/lib/domains';
@@ -16,6 +17,8 @@ type CardArtPlaceholderProps = {
   /** The box shape (`CardImage` passes its own; battlefields are landscape). */
   shape?: 'portrait' | 'landscape';
   className?: string;
+  /** Drawn over the art (the banned stamp of `CardImage`). */
+  children?: ReactNode;
 };
 
 export const DOMAIN_GLYPHS: Record<string, string> = {
@@ -43,6 +46,7 @@ export function CardArtPlaceholder({
   decorative,
   shape = 'portrait',
   className,
+  children,
 }: CardArtPlaceholderProps) {
   const { typeLabel } = useEnumLabel();
   const domains = card.domains.length > 0 ? card.domains : ['Colorless'];
@@ -76,6 +80,7 @@ export function CardArtPlaceholder({
         <div className={styles.might} role="img" aria-label="might" />
       )}
       <div className={styles.name}>{card.name}</div>
+      {children}
     </div>
   );
 }

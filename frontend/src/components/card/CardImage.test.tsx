@@ -126,3 +126,48 @@ describe('CardImage fixed box (S3)', () => {
     );
   });
 });
+
+// Owner request 2026-12-10: the BANNED stamp is drawn over the image of a banned card.
+describe('CardImage banned stamp', () => {
+  const stamp = () => document.querySelector('[data-ban-stamp]');
+
+  it('draws the stamp inside the box of a card banned now', async () => {
+    await renderCardImage(<CardImage card={champion} size="tile" decorative />);
+    const img = document.querySelector('img')!;
+    expect(stamp()).toHaveAttribute('data-tone', 'banned');
+    expect(stamp()?.parentElement).toBe(img.parentElement);
+    expect(stamp()?.textContent).toContain('Banned in 1v1');
+  });
+
+  it('draws the orange stamp of an upcoming ban', async () => {
+    const card = { ...noImage, image_src: '/x.png', upcoming_bans: { '2v2': '2026-11-23' } };
+    await renderCardImage(<CardImage card={card} size="full" decorative />);
+    expect(stamp()).toHaveAttribute('data-tone', 'upcoming');
+  });
+
+  it('draws it over the placeholder of a card without image too', async () => {
+    const card = { ...noImage, bans: { '1v1': true, '2v2': true } };
+    await renderCardImage(<CardImage card={card} size="thumb" decorative />);
+    expect(stamp()).toHaveAttribute('data-tone', 'banned');
+  });
+
+  it('draws nothing for a card that is not banned or a card shape without bans', async () => {
+    const { unmount } = await renderCardImage(<CardImage card={noImage} size="tile" />);
+    expect(stamp()).toBeNull();
+    unmount();
+    const mini = { ...champion, bans: undefined, upcoming_bans: undefined };
+    await renderCardImage(<CardImage card={mini} size="tile" />);
+    expect(stamp()).toBeNull();
+  });
+
+  it('passes how much the stamp announces (the card detail lists the bans itself)', async () => {
+    await renderCardImage(<CardImage card={champion} size="full" decorative banAnnounce="none" />);
+    expect(stamp()).toHaveAttribute('data-tone', 'banned');
+    expect(stamp()?.querySelector('.sr-only')).toBeNull();
+  });
+
+  it('the box is the positioning context of the stamp', () => {
+    const css = readCss(join(SRC_DIR, 'components/card/CardImage.module.css'));
+    expect(declsFor(css, '.box')).toContainEqual({ prop: 'position', value: 'relative' });
+  });
+});

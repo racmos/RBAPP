@@ -178,6 +178,9 @@ export type ErrorDetail = {
 
 export type GameMode = '1v1' | '2v2';
 export type CardBans = Record<GameMode, boolean>;
+/** The UPCOMING bans of a card (dated after today, UTC): mode -> `since` (`YYYY-MM-DD`); `{}`
+ *  when none (banned stamp, 2026-12-10). The bans in effect are `CardBans`. */
+export type UpcomingBans = Partial<Record<GameMode, string>>;
 
 export type CardOwned = {
   total: number;
@@ -407,6 +410,7 @@ export type CardSummary = {
   is_base: boolean;
   price: CardPrice | null;
   bans: CardBans;
+  upcoming_bans: UpcomingBans;
   owned: CardOwned;
 };
 
@@ -889,6 +893,9 @@ export type DeckCard = {
   market: number | null;
   /** The caller's copies of the printing; null on the public deck. */
   owned_total: number | null;
+  /** Bans in effect and upcoming ones, as in `CardSummary` (banned stamp, 2026-12-10). */
+  bans: CardBans;
+  upcoming_bans: UpcomingBans;
   tags: string[];
   energy: number | null;
   power: number | null;

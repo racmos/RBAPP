@@ -168,3 +168,28 @@ describe('CollectionItem sizes (owner feedback S10)', () => {
     }
   });
 });
+
+// Owner request 2026-12-10: a banned card carries the BANNED stamp on its image.
+describe('CollectionItem banned stamp', () => {
+  it.each(['tile', 'row'] as const)(
+    'stamps a banned card (%s) and names the ban',
+    async (variant) => {
+      const group = {
+        ...aylaGroup,
+        card: { ...aylaGroup.card, bans: { '1v1': true, '2v2': false }, upcoming_bans: {} },
+      };
+      const { container } = await renderItem(group, variant);
+      expect(container.querySelector('[data-ban-stamp]')).toHaveAttribute('data-tone', 'banned');
+      expect(screen.getByRole('button')).toHaveAccessibleName(/Banned in 1v1/);
+    },
+  );
+
+  it('draws nothing for a card that is not banned', async () => {
+    const group = {
+      ...emberGroup,
+      card: { ...emberGroup.card, bans: { '1v1': false, '2v2': false }, upcoming_bans: {} },
+    };
+    const { container } = await renderItem(group);
+    expect(container.querySelector('[data-ban-stamp]')).toBeNull();
+  });
+});

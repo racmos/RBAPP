@@ -194,7 +194,8 @@ later is **upcoming**: `active: false` (additive key; `true` for bans in effect)
 all", code `invalid_value`). Upcoming bans are shown but never applied: deck legality (every
 deck route and the public deck), the `banned_in` filter of `GET /cards` and the `bans` flags of
 every `CardSummary` only count the bans in effect (`app/services/bans.py::ban_map()`); the card
-detail `ban_info` lists both (see below). Bans are added with `flask bans add --since`.
+detail `ban_info` lists both (see below), and `CardSummary.upcoming_bans` / `DeckCard.upcoming_bans`
+list the upcoming ones (banned stamp). Bans are added with `flask bans add --since`.
 
 ### GET /cards
 
@@ -676,8 +677,10 @@ Shapes (keys in this order):
   champion: ref|null, main: [line], runes: [line], battlefields: [ref], sideboard: [line],
   workbench: [line]}`, `ref = {set, id}`, `line = {set, id, qty ≥ 1}`. Printings are kept.
 - `DeckCard` = `CardMini` (`set_id, card_id, key, name, domains, type, supertype, rarity,
-  image_src, image_thumb_src, is_base, market, owned_total`) + `tags, energy, power, might,
-  variants, keywords` (the last five added by F5-i). `market` is the non-foil price chain of the
+  image_src, image_thumb_src, is_base, market, owned_total`) + `bans, upcoming_bans` (as in
+  `CardSummary`, banned stamp 2026-12-10: from the one ban query the deck routes already run, no
+  extra SQL statement; the public deck carries them too, ban status being public game data) +
+  `tags, energy, power, might, variants, keywords` (the last five added by F5-i). `market` is the non-foil price chain of the
   printing; `owned_total` the caller's copies of that printing. `energy`, `power`, `might` are
   `int | null` as stored; `variants` (≥ 1) counts the catalog printings that share the card's
   `name_key`, every set included (the "N alt arts" badge is `variants - 1`); `keywords` are the
@@ -1632,8 +1635,14 @@ card number|null), name, domains: [str], type, supertype|null, type_raw, types: 
 energy|power|might (int|null), rarity, image_src, image_thumb_src (null until F2-l),
 foilable, is_base, price: {market, market_source, market_foil, market_foil_source,
 trend_7d_pct, trend_30d_pct, as_of}|null, bans: {<mode>: bool} (bans in effect today,
-UTC; an upcoming ban is `false`),
+UTC; an upcoming ban is `false`), upcoming_bans: {<mode>?: "YYYY-MM-DD"} (the bans dated
+after today, mode -> `since`; `{}` when none),
 owned: {total, foil}}` (`market_source` is the `rbprc_*` column the value came from).
+`upcoming_bans` (additive, banned stamp 2026-12-10) comes from the one ban query every caller
+already runs (`ban_map(include_upcoming=True)`; `bans` keeps only the bans in effect from it), so
+it adds no SQL statement to `GET /cards`, the card detail or `GET /collection`. The collection
+import preview reads only the bans in effect: its `upcoming_bans` is always `{}`. The app draws
+the banned stamp over a card image from these two fields (red: in effect; orange: upcoming).
 Two-type cards (owner decision 2026-12-02): `rbcar_type` may end with two base types
 ("Unit Gear", "Champion Unit Gear"). `type` is then the primary one, the first of
 `CARD_TYPES` (`catalog.TYPE_PRECEDENCE`: Unit wins over Gear; any other pair takes the one

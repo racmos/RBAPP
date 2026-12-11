@@ -89,7 +89,8 @@ export function CatalogTable({ items, sort, dir, onSort, isWide }: CatalogTableP
             shape={shape}
             className={shape === 'landscape' ? styles.thumbWide : styles.thumb}
           >
-            <CardImage card={card} size="thumb" shape={shape} decorative />
+            {/* The Bans column reads the bans in effect: the stamp only the upcoming ones. */}
+            <CardImage card={card} size="thumb" shape={shape} decorative banAnnounce="upcoming" />
           </CardHoverZoom>
         );
       }

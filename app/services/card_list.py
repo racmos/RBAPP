@@ -339,7 +339,9 @@ def search_cards(query: CardListQuery, username: str | None = None) -> dict:
     set_rank = catalog.set_order(all_sets)
     all_cards = db.session.query(RbCard).all()
     base_keys = catalog.base_printing_keys(all_cards, set_rank)
-    bans = bans_service.ban_map()
+    # Every ban, upcoming ones too (one query): `card_bans` and the `banned_in` filter keep
+    # the bans in effect, `upcoming_bans` of each summary the others (banned stamp).
+    bans = bans_service.ban_map(include_upcoming=True)
 
     parsed = [parse_card(card, set_rank) for card in all_cards]
 

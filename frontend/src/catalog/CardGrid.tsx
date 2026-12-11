@@ -2,14 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { CardSummary } from '@/api/types';
-import {
-  BanBadge,
-  CardHoverZoom,
-  CardImage,
-  DomainPips,
-  PriceTag,
-  cardShape,
-} from '@/components/card';
+import { CardHoverZoom, CardImage, DomainPips, PriceTag, cardShape } from '@/components/card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import styles from './CardGrid.module.css';
 
@@ -94,9 +87,6 @@ function CardTile({ card, action }: { card: CardSummary; action: CardTileAction 
         {card.owned.total > 0 && (
           <span className="sr-only">{t('catalog.owned', { count: card.owned.total })}</span>
         )}
-        <span className={styles.banBadge}>
-          <BanBadge bans={card.bans} variant="compact" />
-        </span>
       </CardHoverZoom>
       <span className={styles.tileName}>{card.name}</span>
       <span className={styles.tileId}>
