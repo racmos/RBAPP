@@ -6,6 +6,13 @@
     padding: 16px;
   }
 
+  /* The collapsible groups, spaced like the Cards filters (S12). */
+  .groups {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
   .footer {
     display: flex;
     justify-content: space-between;

@@ -1,0 +1,76 @@
+@layer components {
+  .collapsible {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .groupToggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .groupToggle:hover {
+    color: var(--accent);
+  }
+
+  .title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  /* The number of active filters of the group; the text says it too (never colour alone). */
+  .mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border: 1px solid var(--accent-ring);
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .chevron {
+    flex: none;
+    transform: rotate(-90deg);
+    transition: transform 150ms ease;
+  }
+
+  .chevronOpen {
+    flex: none;
+    transform: rotate(90deg);
+    transition: transform 150ms ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chevron,
+    .chevronOpen {
+      transition: none;
+    }
+  }
+
+  .groupContent {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}

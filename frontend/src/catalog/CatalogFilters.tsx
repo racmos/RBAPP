@@ -1,10 +1,10 @@
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFacets, CardListParams, GameMeta } from '@/api/types';
 import { Checkbox } from '@/components/ui/Checkbox';
+import { CollapsibleGroup, useOpenGroups } from '@/components/ui/CollapsibleGroup';
 import { ChipGroup, FilterChip } from '@/components/ui/FilterChip';
 import { Field } from '@/components/ui/Field';
-import { Icon } from '@/components/ui/Icon';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { SidePanel } from '@/components/ui/SidePanel';
 import { Select } from '@/components/ui/Select';
@@ -12,7 +12,6 @@ import { Switch } from '@/components/ui/Switch';
 import { useEnumLabel } from '@/i18n';
 import { domainColor, rarityColor } from '@/lib/domains';
 import { sortSetsNewestFirst } from '@/lib/sets';
-import { readStorage, writeStorage } from '@/lib/storage';
 import { DebouncedInput } from './DebouncedInput';
 import styles from './CatalogFilters.module.css';
 
@@ -54,21 +53,41 @@ export type CatalogFiltersProps = {
   scope?: CatalogFiltersScope;
 };
 
-/** The open sidebar groups: the stored choice, else none (collapsed, feedback 2026-12-10 S12). */
-function readOpenGroups(scope: CatalogFiltersScope): GroupId[] {
-  try {
-    const raw = readStorage(facetStorageKey(scope));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return GROUP_IDS.filter((id) => parsed.includes(id));
-  } catch {
-    return [];
-  }
-}
+const countSet = (...values: unknown[]) =>
+  values.filter((value) => value !== undefined && value !== null && value !== '').length;
 
-function writeOpenGroups(scope: CatalogFiltersScope, groups: GroupId[]): void {
-  writeStorage(facetStorageKey(scope), JSON.stringify(groups));
+/** The filters set inside each group: a collapsed group shows it is filtering (S12). */
+function activeInGroup(id: GroupId, params: CardListParams): number {
+  switch (id) {
+    case 'set':
+      return params.set?.length ?? 0;
+    case 'domain':
+      return params.domain?.length ?? 0;
+    case 'type':
+      return params.type?.length ?? 0;
+    case 'supertype':
+      return (params.supertype?.length ?? 0) + (params.exclude_supertype?.length ?? 0);
+    case 'rarity':
+      return params.rarity?.length ?? 0;
+    case 'energy':
+      return countSet(params.energy_min, params.energy_max);
+    case 'power':
+      return countSet(params.power_min, params.power_max);
+    case 'might':
+      return countSet(params.might_min, params.might_max);
+    case 'price':
+      return countSet(params.price_min, params.price_max);
+    case 'owned':
+      return params.owned && params.owned !== 'any' ? 1 : 0;
+    case 'banned':
+      return countSet(params.banned_in);
+    case 'base':
+      return params.base_only ? 1 : 0;
+    case 'text':
+      return countSet(params.text);
+    case 'tags':
+      return params.tag?.length ?? 0;
+  }
 }
 
 export function CatalogFilters({
@@ -82,19 +101,11 @@ export function CatalogFilters({
 }: CatalogFiltersProps) {
   const { t } = useTranslation('cards');
   const { label } = useEnumLabel();
-  // The sidebar names each group with its collapsible heading, so the group's own legend or
-  // label is kept for assistive technology only (one visible heading per group, S18 g).
-  const inSidebar = mode === 'sidebar';
-
-  const [openGroups, setOpenGroups] = useState<GroupId[]>(() => readOpenGroups(scope));
-
-  const toggleGroup = (id: GroupId) => {
-    setOpenGroups((prev) => {
-      const next = prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id];
-      writeOpenGroups(scope, next);
-      return next;
-    });
-  };
+  // Sidebar and sheet name each group with its collapsible heading (feedback 2026-12-10 S12),
+  // so the group's own legend or label is kept for assistive technology only (one visible
+  // heading per group, S18 g).
+  // One remembered set of open groups per page, shared by its sidebar and its sheet.
+  const [openGroups, toggleGroup] = useOpenGroups(facetStorageKey(scope), GROUP_IDS);
 
   const toggleArray = useCallback(
     (
@@ -121,40 +132,24 @@ export function CatalogFilters({
 
   const sets = sortSetsNewestFirst(meta?.sets ?? [], (set) => set.released_on);
 
-  const renderSet = (variant: 'sheet' | 'sidebar') => (
+  const renderSet = () => (
     <div className={styles.group}>
-      {variant === 'sheet' ? (
-        <fieldset className={styles.fieldset}>
-          <legend className={styles.legend}>{t('catalog.facet.set')}</legend>
-          <div className={styles.checkList}>
-            {sets.map((set) => (
-              <Checkbox
-                key={set.id}
-                label={`${set.name} (${showCount(facets.set, set.id) ?? 0})`}
-                checked={params.set?.includes(set.id) ?? false}
-                onChange={() => toggleArray('set', set.id)}
-              />
-            ))}
-          </div>
-        </fieldset>
-      ) : (
-        <div className={styles.checkList}>
-          {sets.map((set) => (
-            <Checkbox
-              key={set.id}
-              label={`${set.name} (${showCount(facets.set, set.id) ?? 0})`}
-              checked={params.set?.includes(set.id) ?? false}
-              onChange={() => toggleArray('set', set.id)}
-            />
-          ))}
-        </div>
-      )}
+      <div className={styles.checkList}>
+        {sets.map((set) => (
+          <Checkbox
+            key={set.id}
+            label={`${set.name} (${showCount(facets.set, set.id) ?? 0})`}
+            checked={params.set?.includes(set.id) ?? false}
+            onChange={() => toggleArray('set', set.id)}
+          />
+        ))}
+      </div>
     </div>
   );
 
   const renderDomain = () => (
     <>
-      <ChipGroup legend={t('catalog.facet.domain')} hideLegend={inSidebar}>
+      <ChipGroup legend={t('catalog.facet.domain')} hideLegend>
         {meta?.domains.map((domain) => {
           const selected = params.domain?.includes(domain) ?? false;
           const count = showCount(facets.domain, domain);
@@ -187,7 +182,7 @@ export function CatalogFilters({
   );
 
   const renderType = () => (
-    <ChipGroup legend={t('catalog.facet.type')} hideLegend={inSidebar}>
+    <ChipGroup legend={t('catalog.facet.type')} hideLegend>
       {meta?.types.map((type) => {
         const selected = params.type?.includes(type) ?? false;
         return (
@@ -204,7 +199,7 @@ export function CatalogFilters({
   );
 
   const renderSupertype = () => (
-    <ChipGroup legend={t('catalog.facet.supertype')} hideLegend={inSidebar}>
+    <ChipGroup legend={t('catalog.facet.supertype')} hideLegend>
       {meta?.supertypes.map((supertype) => {
         const selected = params.supertype?.includes(supertype) ?? false;
         return (
@@ -221,7 +216,7 @@ export function CatalogFilters({
   );
 
   const renderRarity = () => (
-    <ChipGroup legend={t('catalog.facet.rarity')} hideLegend={inSidebar}>
+    <ChipGroup legend={t('catalog.facet.rarity')} hideLegend>
       {meta?.rarities.map((rarity) => {
         const selected = params.rarity?.includes(rarity) ?? false;
         return (
@@ -239,7 +234,7 @@ export function CatalogFilters({
   );
 
   const renderTags = () => (
-    <ChipGroup legend={t('catalog.facet.tags')} hideLegend={inSidebar}>
+    <ChipGroup legend={t('catalog.facet.tags')} hideLegend>
       {facets.tag?.map(({ tag, count }) => {
         const selected = params.tag?.includes(tag) ?? false;
         return (
@@ -268,16 +263,15 @@ export function CatalogFilters({
       min={params[minKey]}
       max={params[maxKey]}
       step={step}
-      hideLegend={inSidebar}
+      hideLegend
       onChange={setParams}
     />
   );
 
-  // The sidebar heading already shows "Collection"; the sheet has no heading (S24).
-  const renderOwned = () => (
+  // The group heading shows "Collection" and names the tri-state (S24, S12).
+  const renderOwned = (titleId: string) => (
     <SegmentedControl
-      label={t('catalog.facet.owned')}
-      showLabel={!inSidebar}
+      labelledBy={titleId}
       options={[
         { value: 'any', label: t('catalog.facet.ownedAny') },
         { value: 'owned', label: t('catalog.facet.ownedOwned') },
@@ -305,12 +299,7 @@ export function CatalogFilters({
     </Select>
   );
 
-  const renderBanned = () =>
-    inSidebar ? (
-      bannedSelect({ 'aria-label': t('catalog.facet.banned') })
-    ) : (
-      <Field label={t('catalog.facet.banned')}>{(props) => bannedSelect(props)}</Field>
-    );
+  const renderBanned = () => bannedSelect({ 'aria-label': t('catalog.facet.banned') });
 
   const renderBase = () => (
     <Switch
@@ -330,20 +319,15 @@ export function CatalogFilters({
     />
   );
 
-  const renderText = () =>
-    inSidebar ? (
-      textInput({ 'aria-label': t('catalog.facet.text') })
-    ) : (
-      <Field label={t('catalog.facet.text')}>{(props) => textInput(props)}</Field>
-    );
+  const renderText = () => textInput({ 'aria-label': t('catalog.facet.text') });
 
   const groups: {
     id: GroupId;
     title: string;
-    render: (variant: 'sheet' | 'sidebar') => React.ReactNode;
+    render: (ids: { titleId: string }) => React.ReactNode;
   }[] = useMemo(
     () => [
-      { id: 'set', title: t('catalog.facet.set'), render: () => renderSet(mode) },
+      { id: 'set', title: t('catalog.facet.set'), render: () => renderSet() },
       { id: 'domain', title: t('catalog.facet.domain'), render: () => renderDomain() },
       { id: 'type', title: t('catalog.facet.type'), render: () => renderType() },
       { id: 'supertype', title: t('catalog.facet.supertype'), render: () => renderSupertype() },
@@ -368,7 +352,11 @@ export function CatalogFilters({
         title: t('catalog.facet.price'),
         render: () => renderRange('price', 'price_min', 'price_max', 0.01),
       },
-      { id: 'owned', title: t('catalog.facet.owned'), render: () => renderOwned() },
+      {
+        id: 'owned',
+        title: t('catalog.facet.owned'),
+        render: ({ titleId }) => renderOwned(titleId),
+      },
       { id: 'banned', title: t('catalog.facet.banned'), render: () => renderBanned() },
       { id: 'base', title: t('catalog.facet.baseOnly'), render: () => renderBase() },
       { id: 'text', title: t('catalog.facet.text'), render: () => renderText() },
@@ -378,14 +366,33 @@ export function CatalogFilters({
     [t, label, mode, meta, facets, params, setParams, toggleArray, showCount],
   );
 
-  if (mode === 'sheet') {
+  const activeLabel = (count: number) =>
+    count === 1
+      ? t('catalog.filters.active_one', { count })
+      : t('catalog.filters.active_other', { count });
+
+  const body = groups.map((group) => {
+    // A switch is named by its own label: wrapping it in a collapsible would repeat it.
+    if (group.id === 'base') {
+      return <div key={group.id}>{group.render({ titleId: '' })}</div>;
+    }
+    const active = activeInGroup(group.id, params);
     return (
-      <div className={styles.sheetBody}>
-        {groups.map((group) => (
-          <div key={group.id}>{group.render('sheet')}</div>
-        ))}
-      </div>
+      <CollapsibleGroup
+        key={group.id}
+        title={group.title}
+        open={openGroups.includes(group.id)}
+        onToggle={() => toggleGroup(group.id)}
+        activeCount={active}
+        activeLabel={activeLabel(active)}
+      >
+        {group.render}
+      </CollapsibleGroup>
     );
+  });
+
+  if (mode === 'sheet') {
+    return <div className={styles.sheetBody}>{body}</div>;
   }
 
   return (
@@ -399,57 +406,8 @@ export function CatalogFilters({
       data-testid={scope === 'cards' ? 'catalog-sidebar' : `${scope}-sidebar`}
       aria-busy={isBusy || undefined}
     >
-      <div className={styles.sidebarBody}>
-        {groups.map((group) =>
-          // A switch is named by its own label: wrapping it in a collapsible would repeat it.
-          group.id === 'base' ? (
-            <div key={group.id}>{group.render('sidebar')}</div>
-          ) : (
-            <Collapsible
-              key={group.id}
-              title={group.title}
-              open={openGroups.includes(group.id)}
-              onToggle={() => toggleGroup(group.id)}
-            >
-              {group.render('sidebar')}
-            </Collapsible>
-          ),
-        )}
-      </div>
+      <div className={styles.sidebarBody}>{body}</div>
     </SidePanel>
-  );
-}
-
-function Collapsible({
-  title,
-  open,
-  onToggle,
-  children,
-}: {
-  title: string;
-  open: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}) {
-  const contentId = useId();
-  return (
-    <div className={styles.collapsible}>
-      <button
-        type="button"
-        className={styles.groupToggle}
-        aria-expanded={open}
-        aria-controls={contentId}
-        onClick={onToggle}
-      >
-        {title}
-        <Icon name="arrow" size={14} className={open ? styles.chevronOpen : styles.chevron} />
-      </button>
-      {open && (
-        <div id={contentId} className={styles.groupContent}>
-          {children}
-        </div>
-      )}
-    </div>
   );
 }
 

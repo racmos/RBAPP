@@ -93,6 +93,9 @@ describe('CollectionPage controls', () => {
     await screen.findByRole('button', { name: /Ayla/ }, LONG);
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
     const sheet = await screen.findByRole('dialog', { name: 'Filter collection' });
+    // the groups start collapsed (feedback 2026-12-10 S12): open the two used here
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Foil' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Condition' }));
     await userEvent.click(within(sheet).getByRole('radio', { name: 'Foil only' }));
     await waitFor(() => expect(where()).toBe('/collection?foil=foil'), LONG);
     // wait for the sheet to render the new URL before the next click
@@ -106,6 +109,34 @@ describe('CollectionPage controls', () => {
     expect(screen.getByRole('button', { name: /Filters/ })).toHaveTextContent('2');
     await userEvent.click(chip);
     await waitFor(() => expect(where()).toBe('/collection?foil=foil'), LONG);
+  }, 25000);
+
+  // Owner feedback 2026-12-10 S12: the sheet groups look like the Cards filters, collapsed.
+  it('opens the filter sheet with every group collapsed, axe clean', async () => {
+    signedIn();
+    await renderApp({ path: '/collection?condition=MT', width: 390 });
+    await screen.findByRole('button', { name: /Ayla/ }, LONG);
+    await userEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Filter collection' });
+    for (const name of ['Set', 'Domain', 'Type', 'Rarity', 'Foil', 'On sale', 'Language']) {
+      expect(within(sheet).getByRole('button', { name }), name).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+    }
+    // the active condition marks its collapsed group
+    const condition = within(sheet).getByRole('button', { name: /^Condition/ });
+    expect(condition).toHaveAttribute('aria-expanded', 'false');
+    expect(condition).toHaveAccessibleName('Condition (1 active filter)');
+    expect(within(sheet).queryByRole('radio', { name: 'Foil only' })).toBeNull();
+    expect(await axe(sheet)).toHaveNoViolations();
+    await userEvent.click(condition);
+    expect(within(sheet).getByRole('button', { name: /^Mint \(MT\)/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(JSON.parse(window.localStorage.getItem('rb_collection_facets')!)).toEqual(['condition']);
+    expect(await axe(sheet)).toHaveNoViolations();
   }, 25000);
 
   it('changes the sort and its direction through the URL', async () => {
