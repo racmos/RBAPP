@@ -1,33 +1,36 @@
 import { readStorage, writeStorage } from '@/lib/storage';
 
-/** The add sheet's last choices, for this browser session only (never in the URL). */
+/** The add dialog's last choices, for this browser session only (never in the URL). */
 export const QUICK_ADD_KEY = 'rb_quick_add_v1';
 
+/** Condition and language are required when adding (feedback 2026-12-10 S11): these first. */
+export const DEFAULT_CONDITION = 'NM';
+export const DEFAULT_LANGUAGE = 'English';
+
+/**
+ * What the next card is added with. The location is not kept: the dialog opens on the user's
+ * default location every time (S11).
+ */
 export type QuickAddChoices = {
-  set: string | null;
   foil: boolean;
   qty: number;
-  condition: string | null;
-  language: string | null;
+  condition: string;
+  language: string;
   purchase_price: number | null;
   selling: boolean;
-  /** The storage location the added copies go to (F16-R4a); null = none. */
-  location_id: number | null;
 };
 
 export const DEFAULT_CHOICES: QuickAddChoices = {
-  set: null,
   foil: false,
   qty: 1,
-  condition: null,
-  language: null,
+  condition: DEFAULT_CONDITION,
+  language: DEFAULT_LANGUAGE,
   purchase_price: null,
   selling: false,
-  location_id: null,
 };
 
-const text = (value: unknown): string | null =>
-  typeof value === 'string' && value !== '' ? value : null;
+const text = (value: unknown, fallback: string): string =>
+  typeof value === 'string' && value !== '' ? value : fallback;
 
 /** Reads the stored choices; anything unreadable or out of range falls back to its default. */
 export function readChoices(): QuickAddChoices {
@@ -41,20 +44,15 @@ export function readChoices(): QuickAddChoices {
   }
   if (typeof stored !== 'object' || stored === null) return DEFAULT_CHOICES;
   const value = stored as Record<string, unknown>;
-  const { qty, purchase_price: price, location_id: locationId } = value;
+  const { qty, purchase_price: price } = value;
   return {
-    set: text(value.set),
     foil: value.foil === true,
     qty: typeof qty === 'number' && Number.isInteger(qty) && qty >= 1 && qty <= 9999 ? qty : 1,
-    condition: text(value.condition),
-    language: text(value.language),
+    condition: text(value.condition, DEFAULT_CONDITION),
+    language: text(value.language, DEFAULT_LANGUAGE),
     purchase_price:
       typeof price === 'number' && Number.isFinite(price) && price >= 0 ? price : null,
     selling: value.selling === true,
-    location_id:
-      typeof locationId === 'number' && Number.isInteger(locationId) && locationId > 0
-        ? locationId
-        : null,
   };
 }
 

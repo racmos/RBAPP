@@ -214,7 +214,8 @@
       "line": "{{qty}}× · {{condition}} · {{language}}",
       "selling": "For sale at {{price}}",
       "sellingNoPrice": "For sale",
-      "manage": "Manage in the collection"
+      "manage": "Manage in the collection",
+      "add": "Add to collection"
     },
     "printings": {
       "title": "Other printings"

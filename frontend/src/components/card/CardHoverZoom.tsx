@@ -12,6 +12,8 @@ const GAP = 12;
 const MARGIN = 8;
 
 type Rect = { left: number; right: number; top: number; bottom: number };
+/** Where the zoom is mounted: a modal dialog is in the top layer, so inside it, else the body. */
+type Hovered = { rect: Rect; host: Element };
 type Size = { width: number; height: number };
 
 /**
@@ -66,18 +68,18 @@ export function CardHoverZoom({
   children,
 }: CardHoverZoomProps) {
   const canHover = useMediaQuery('(hover: hover)');
-  const [rect, setRect] = useState<Rect | null>(null);
+  const [hovered, setHovered] = useState<Hovered | null>(null);
 
   useEffect(() => {
-    if (!rect) return;
-    const close = () => setRect(null);
+    if (!hovered) return;
+    const close = () => setHovered(null);
     window.addEventListener('scroll', close, { capture: true, passive: true });
     return () => window.removeEventListener('scroll', close, { capture: true });
-  }, [rect]);
+  }, [hovered]);
 
-  const open = rect !== null && canHover;
   let zoom: ReactNode = null;
-  if (open) {
+  if (hovered !== null && canHover) {
+    const { rect, host } = hovered;
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     const size = zoomSize(shape, viewport);
     const { left, top } = zoomPosition(rect, viewport, size);
@@ -90,7 +92,7 @@ export function CardHoverZoom({
       >
         <CardImage card={card} size="full" shape={shape} decorative priority banAnnounce="none" />
       </div>,
-      document.body,
+      host,
     );
   }
 
@@ -98,9 +100,15 @@ export function CardHoverZoom({
     <div
       className={[styles.anchor, className].filter(Boolean).join(' ')}
       onMouseEnter={
-        canHover ? (event) => setRect(event.currentTarget.getBoundingClientRect()) : undefined
+        canHover
+          ? (event) =>
+              setHovered({
+                rect: event.currentTarget.getBoundingClientRect(),
+                host: event.currentTarget.closest('dialog') ?? document.body,
+              })
+          : undefined
       }
-      onMouseLeave={() => setRect(null)}
+      onMouseLeave={() => setHovered(null)}
     >
       {children}
       {zoom}

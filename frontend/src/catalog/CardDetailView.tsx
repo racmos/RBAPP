@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { CardDetail, CardMini } from '@/api/types';
@@ -12,6 +12,8 @@ import {
   RarityDot,
   cardShape,
 } from '@/components/card';
+import { AddToCollectionDialog } from '@/collection/AddToCollectionDialog';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Icon } from '@/components/ui/Icon';
@@ -73,7 +75,6 @@ export function CardDetailView({
   }
 
   const HeaderTag = presentation === 'page' ? 'h1' : 'h2';
-  const totalCopies = card.my_lines.reduce((sum, line) => sum + line.qty, 0);
   // Bans effective date: an upcoming ban (dated after today, UTC) is a notice, not a ban.
   const activeBans = card.ban_info.filter((ban) => ban.active);
   const upcomingBans = card.ban_info.filter((ban) => !ban.active);
@@ -214,45 +215,7 @@ export function CardDetailView({
             </dl>
           </section>
 
-          <section aria-labelledby="mine-title" className={styles.panel}>
-            <h2 id="mine-title" className={styles.sectionTitle}>
-              {t('detail.mine.title')}
-            </h2>
-            {card.my_lines.length === 0 ? (
-              <p className={styles.muted}>{t('detail.mine.none')}</p>
-            ) : (
-              <>
-                <p className={styles.mineTotal}>{t('detail.mine.total', { count: totalCopies })}</p>
-                <ul className={styles.lineList}>
-                  {card.my_lines.map((line) => (
-                    <li key={line.id} className={styles.line}>
-                      {t('detail.mine.line', {
-                        qty: line.qty,
-                        condition: line.condition,
-                        language: line.language,
-                      })}
-                      {line.foil && <span className={styles.foilBadge}>{t('foil')}</span>}
-                      {line.selling && (
-                        <span className={styles.selling}>
-                          {line.sell_price !== null
-                            ? t('detail.mine.selling', {
-                                price: formatMoney(line.sell_price),
-                              })
-                            : t('detail.mine.sellingNoPrice')}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  to={{ pathname: '/collection', search: `?q=${card.set_id}-${card.card_id}` }}
-                  className={styles.manageLink}
-                >
-                  {t('detail.mine.manage')}
-                </Link>
-              </>
-            )}
-          </section>
+          <MyCopies card={card} />
 
           <AddToWishlist
             card={card}
@@ -342,6 +305,65 @@ export function CardDetailView({
         </section>
       </div>
     </div>
+  );
+}
+
+/**
+ * The user's copies of this printing, the link to manage them and "Add to collection", which
+ * opens the add dialog with this card chosen (feedback 2026-12-10 S9, L2).
+ */
+function MyCopies({ card }: { card: CardDetail }) {
+  const { t } = useTranslation('cards');
+  const [adding, setAdding] = useState(false);
+  const totalCopies = card.my_lines.reduce((sum, line) => sum + line.qty, 0);
+  return (
+    <section aria-labelledby="mine-title" className={styles.panel}>
+      <h2 id="mine-title" className={styles.sectionTitle}>
+        {t('detail.mine.title')}
+      </h2>
+      {card.my_lines.length === 0 ? (
+        <p className={styles.muted}>{t('detail.mine.none')}</p>
+      ) : (
+        <>
+          <p className={styles.mineTotal}>{t('detail.mine.total', { count: totalCopies })}</p>
+          <ul className={styles.lineList}>
+            {card.my_lines.map((line) => (
+              <li key={line.id} className={styles.line}>
+                {t('detail.mine.line', {
+                  qty: line.qty,
+                  condition: line.condition,
+                  language: line.language,
+                })}
+                {line.foil && <span className={styles.foilBadge}>{t('foil')}</span>}
+                {line.selling && (
+                  <span className={styles.selling}>
+                    {line.sell_price !== null
+                      ? t('detail.mine.selling', {
+                          price: formatMoney(line.sell_price),
+                        })
+                      : t('detail.mine.sellingNoPrice')}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className={styles.mineActions}>
+        <Button size="sm" onClick={() => setAdding(true)}>
+          {t('detail.mine.add')}
+        </Button>
+        {card.my_lines.length > 0 && (
+          <Link
+            to={{ pathname: '/collection', search: `?q=${card.set_id}-${card.card_id}` }}
+            className={styles.manageLink}
+          >
+            {t('detail.mine.manage')}
+          </Link>
+        )}
+      </div>
+      {adding && <AddToCollectionDialog open initialCard={card} onClose={() => setAdding(false)} />}
+    </section>
   );
 }
 

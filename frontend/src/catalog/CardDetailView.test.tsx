@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { axe } from 'vitest-axe';
@@ -7,14 +8,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createI18n } from '@/i18n';
 import { SRC_DIR, declsFor, readCss, rules } from '@/test/css';
 import { cardDetail } from '@/test/fixtures/cards';
+import { withLocations } from '@/test/locations';
 import { setHover } from '@/test/viewport';
 import { CardDetailView } from './CardDetailView';
 import styles from './CardDetailView.module.css';
 
-async function renderView(props: React.ComponentProps<typeof CardDetailView>) {
+async function renderView(
+  props: React.ComponentProps<typeof CardDetailView>,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const i18n = await createI18n();
   const { I18nextProvider } = await import('react-i18next');
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <MemoryRouter>
       <QueryClientProvider client={queryClient}>
@@ -329,5 +333,33 @@ describe('card detail layout (owner feedback 2026-12-10 S8)', () => {
     setHover(true);
     const { container } = await renderView({ presentation: 'modal', card: cardDetail });
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('Add to collection from My copies (feedback 2026-12-10 S9, L2)', () => {
+  const mine = () => screen.getByRole('region', { name: 'My copies' });
+
+  it.each([
+    ['with copies', cardDetail],
+    ['without copies', { ...cardDetail, my_lines: [] }],
+  ])('My copies has an "Add to collection" button %s', async (_case, card) => {
+    await renderView({ presentation: 'modal', card });
+    expect(within(mine()).getByRole('button', { name: 'Add to collection' })).toBeVisible();
+  });
+
+  it('opens the add dialog with this card chosen and refreshes the copies after adding', async () => {
+    withLocations();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const detailKey = ['cards', 'detail', cardDetail.set_id, cardDetail.card_id];
+    client.setQueryData(detailKey, cardDetail);
+    await renderView({ presentation: 'modal', card: cardDetail }, client);
+
+    await userEvent.click(within(mine()).getByRole('button', { name: 'Add to collection' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add to collection' });
+    expect(within(dialog).getByText("Chosen card: Ayla, Fury's Champion")).toBeVisible();
+    const add = within(dialog).getByRole('button', { name: 'Add' });
+    await waitFor(() => expect(add).toBeEnabled());
+    await userEvent.click(add);
+    await waitFor(() => expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true));
   });
 });

@@ -43,6 +43,18 @@ describe('CardHoverZoom', () => {
     expect(screen.queryByTestId('card-zoom')).toBeNull();
   });
 
+  it('inside a modal dialog it goes into the dialog, so it shows above it (S11)', async () => {
+    setHover(true);
+    await renderZoom(
+      <dialog open data-testid="dialog">
+        <div>{trigger}</div>
+      </dialog>,
+    );
+    fireEvent.mouseEnter(screen.getByTestId('thumb').parentElement!);
+    // a modal dialog is in the top layer: a zoom left in the body would sit under it
+    expect(screen.getByTestId('dialog')).toContainElement(screen.getByTestId('card-zoom'));
+  });
+
   it('the zoomed card carries the banned stamp, drawn only (the zoom is not announced)', async () => {
     setHover(true);
     await renderZoom(trigger);

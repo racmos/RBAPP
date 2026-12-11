@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { request } from '@/api/client';
 import {
   createLocation,
   deleteLocation,
@@ -17,6 +18,7 @@ import type {
   LocationCreateBody,
   LocationList,
   LocationPatchBody,
+  StorageLocation,
 } from '@/api/types';
 
 const STALE_MS = 60 * 1000;
@@ -78,6 +80,32 @@ export function useSuggestedCode() {
     queryFn: ({ signal }) => suggestLocationCode('pack', undefined, signal),
     staleTime: 0,
     retry: false,
+  });
+}
+
+/**
+ * `POST /locations/:id/default`: makes the location the user's default one (one per user,
+ * 2026-12-10). The list shows the new mark at once from the answer, then is read again.
+ */
+export function useSetDefaultLocation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      request<StorageLocation>(`/locations/${id}/default`, { method: 'POST' }),
+    onSuccess: async (location) => {
+      client.setQueryData<LocationList>(LOCATIONS_KEY, (current) =>
+        current
+          ? {
+              ...current,
+              items: current.items.map((item) => ({
+                ...item,
+                is_default: item.id === location.id,
+              })),
+            }
+          : current,
+      );
+      await client.invalidateQueries({ queryKey: LOCATIONS_KEY });
+    },
   });
 }
 

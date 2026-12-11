@@ -1,0 +1,67 @@
+@layer components {
+  .root {
+    display: grid;
+    gap: var(--gap);
+    min-width: 0;
+  }
+
+  /* The filters beside the results from 1240 px, like the Cards page (feedback 2026-12-10 S11). */
+  @media (min-width: 1240px) {
+    .root[data-sidebar] {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+  }
+
+  .main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .search input {
+    width: 100%;
+  }
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .count {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .results {
+    position: relative;
+    min-width: 0;
+  }
+
+  .results[data-dimmed='true'] {
+    opacity: 0.55;
+  }
+
+  .pagination {
+    display: flex;
+    justify-content: center;
+    margin-top: 16px;
+  }
+
+  .sheetFooter {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px;
+    border-top: 1px solid var(--line);
+  }
+}

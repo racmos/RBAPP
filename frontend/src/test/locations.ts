@@ -15,19 +15,35 @@ export function signedIn() {
   server.use(http.get(`${API}/auth/session`, () => signedInSession()));
 }
 
-/** `GET /locations` answers with these locations (the fixture list by default). */
+/**
+ * `GET /locations` answers with these locations (the fixture list by default), and
+ * `POST /locations/:id/default` moves the default mark among them, as the server does.
+ */
 export function withLocations(
   items: StorageLocation[] = storageLocations,
   unassigned = UNASSIGNED_COPIES,
 ) {
+  let current = items.map((item) => ({ ...item }));
   server.use(
     http.get(`${API}/locations`, () =>
       HttpResponse.json({
         success: true,
-        data: { items },
+        data: { items: current },
         meta: { unassigned_copies: unassigned },
       }),
     ),
+    http.post(`${API}/locations/:id/default`, ({ params }) => {
+      const id = Number(params.id);
+      const target = current.find((item) => item.id === id);
+      if (!target) {
+        return HttpResponse.json(
+          { success: false, error: 'Not Found', message: 'Not found' },
+          { status: 404 },
+        );
+      }
+      current = current.map((item) => ({ ...item, is_default: item.id === id }));
+      return HttpResponse.json({ success: true, data: { ...target, is_default: true } });
+    }),
   );
 }
 

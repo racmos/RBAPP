@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import type { CardListParams, CardSummary } from '@/api/types';
-import { CardHoverZoom, CardImage, DomainPips, PriceTag, cardShape } from '@/components/card';
+import { Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import type { CardListParams } from '@/api/types';
 import { Button } from '@/components/ui/Button';
-import { FilterChip } from '@/components/ui/FilterChip';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { Sheet } from '@/components/ui/Sheet';
-import { Skeleton } from '@/components/ui/Skeleton';
-import { useDocumentTitle, useEnumLabel } from '@/i18n';
+import { useDocumentTitle } from '@/i18n';
 import { up } from '@/lib/breakpoints';
 import { readStorage, removeStorage, writeStorage } from '@/lib/storage';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { ActiveFilters, CLEARED_FILTERS, countActiveFilters } from './ActiveFilters';
+import { CardGrid, CardGridSkeleton } from './CardGrid';
 import { CatalogFilters } from './CatalogFilters';
 import { CatalogTable } from './CatalogTable';
 import {
@@ -180,29 +179,7 @@ export function CatalogPage() {
   };
 
   const handleClearFilters = () => {
-    setParams({
-      q: undefined,
-      text: undefined,
-      set: undefined,
-      domain: undefined,
-      type: undefined,
-      supertype: undefined,
-      exclude_supertype: undefined,
-      rarity: undefined,
-      tag: undefined,
-      domain_match: 'any',
-      energy_min: undefined,
-      energy_max: undefined,
-      power_min: undefined,
-      power_max: undefined,
-      might_min: undefined,
-      might_max: undefined,
-      price_min: undefined,
-      price_max: undefined,
-      owned: 'any',
-      banned_in: undefined,
-      base_only: undefined,
-    });
+    setParams(CLEARED_FILTERS);
   };
 
   const showCatalog = !setId || isMd;
@@ -267,12 +244,7 @@ export function CatalogPage() {
                 }
               />
 
-              <ActiveFilters
-                params={params}
-                facets={facets}
-                setParams={setParams}
-                onClear={handleClearFilters}
-              />
+              <ActiveFilters params={params} setParams={setParams} onClear={handleClearFilters} />
 
               <h2 ref={resultsRef} tabIndex={-1} className="sr-only">
                 {t('catalog.results')}
@@ -320,8 +292,12 @@ export function CatalogPage() {
                     ) : (
                       <CardGrid
                         items={items}
-                        search={location.search}
-                        onBeforeNavigate={saveScroll}
+                        label={t('catalog.results')}
+                        action={{
+                          kind: 'link',
+                          search: location.search,
+                          onBeforeNavigate: saveScroll,
+                        }}
                         columns={gridColumns}
                       />
                     )}
@@ -382,32 +358,6 @@ function saveScroll(): void {
   writeStorage(scrollKey(window.location.search), String(window.scrollY), 'session');
 }
 
-function countActiveFilters(params: CardListParams): number {
-  let count = 0;
-  if (params.q) count++;
-  if (params.text) count++;
-  count += params.set?.length ?? 0;
-  count += params.domain?.length ?? 0;
-  count += params.type?.length ?? 0;
-  count += params.supertype?.length ?? 0;
-  count += params.exclude_supertype?.length ?? 0;
-  count += params.rarity?.length ?? 0;
-  count += params.tag?.length ?? 0;
-  if (params.domain_match && params.domain_match !== 'any') count++;
-  if (params.energy_min !== undefined) count++;
-  if (params.energy_max !== undefined) count++;
-  if (params.power_min !== undefined) count++;
-  if (params.power_max !== undefined) count++;
-  if (params.might_min !== undefined) count++;
-  if (params.might_max !== undefined) count++;
-  if (params.price_min !== undefined) count++;
-  if (params.price_max !== undefined) count++;
-  if (params.owned && params.owned !== 'any') count++;
-  if (params.banned_in) count++;
-  if (params.base_only) count++;
-  return count;
-}
-
 type SearchInputProps = {
   value: string;
   onChange: (value: string) => void;
@@ -435,266 +385,5 @@ function SearchInput({ value, onChange }: SearchInputProps) {
         onCommit={onChange}
       />
     </form>
-  );
-}
-
-type ActiveFiltersProps = {
-  params: CardListParams;
-  facets: import('@/api/types').CardFacets;
-  setParams: (patch: Partial<CardListParams>) => void;
-  onClear: () => void;
-};
-
-function ActiveFilters({ params, setParams, onClear }: ActiveFiltersProps) {
-  const { t } = useTranslation('cards');
-  const { label } = useEnumLabel();
-  const translate = useCallback((key: string) => (t as (key: string) => string)(key), [t]);
-  const chips = useMemo(() => buildChips(params, label, translate), [params, label, translate]);
-
-  if (chips.length === 0) return null;
-
-  return (
-    <div className={styles.activeFilters}>
-      <div
-        className={styles.chipList}
-        role="list"
-        aria-label={t('catalog.filters.active_other', { count: chips.length })}
-      >
-        {chips.map((chip) => (
-          <span key={chip.key} role="listitem">
-            <FilterChip
-              label={chip.label}
-              onRemove={{
-                'aria-label': t('catalog.filters.remove', { label: chip.label }),
-                onClick: () => setParams(chip.remove()),
-              }}
-            />
-          </span>
-        ))}
-      </div>
-      <Button variant="ghost" size="sm" onClick={onClear}>
-        {t('catalog.filters.clearAll')}
-      </Button>
-    </div>
-  );
-}
-
-type ChipDef = {
-  key: string;
-  label: string;
-  remove: () => Partial<CardListParams>;
-};
-
-function buildChips(
-  params: CardListParams,
-  translateValue: (kind: 'domain' | 'type' | 'supertype' | 'rarity', value: string) => string,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): ChipDef[] {
-  const chips: ChipDef[] = [];
-
-  if (params.q) {
-    chips.push({ key: 'q', label: `"${params.q}"`, remove: () => ({ q: undefined }) });
-  }
-  if (params.text) {
-    chips.push({ key: 'text', label: `"${params.text}"`, remove: () => ({ text: undefined }) });
-  }
-
-  const listChip = (
-    key: keyof CardListParams,
-    values: string[] | undefined,
-    translateValue: (v: string) => string,
-  ) => {
-    if (!values) return;
-    for (const value of values) {
-      chips.push({
-        key: `${key}:${value}`,
-        label: translateValue(value),
-        remove: () => ({ [key]: values.filter((v) => v !== value) }),
-      });
-    }
-  };
-
-  listChip('set', params.set, (v) => v);
-  listChip('domain', params.domain, (v) => translateValue('domain', v));
-  listChip('type', params.type, (v) => translateValue('type', v));
-  listChip('supertype', params.supertype, (v) => translateValue('supertype', v));
-  listChip('rarity', params.rarity, (v) => translateValue('rarity', v));
-  listChip('tag', params.tag, (v) => v);
-
-  if (params.domain_match && params.domain_match !== 'any') {
-    chips.push({
-      key: 'domain_match',
-      label: t(`catalog.facet.${params.domain_match}` as never),
-      remove: () => ({ domain_match: 'any' }),
-    });
-  }
-
-  const rangeChip = (
-    key:
-      | 'energy_min'
-      | 'energy_max'
-      | 'power_min'
-      | 'power_max'
-      | 'might_min'
-      | 'might_max'
-      | 'price_min'
-      | 'price_max',
-    labelKey: string,
-  ) => {
-    const value = params[key];
-    if (value === undefined) return;
-    const isMin = key.endsWith('_min');
-    const label = t(`catalog.facet.${labelKey}` as never);
-    chips.push({
-      key,
-      label: t(isMin ? 'catalog.chip.min' : 'catalog.chip.max', { label, value }),
-      remove: () => ({ [key]: undefined }),
-    });
-  };
-
-  rangeChip('energy_min', 'energy');
-  rangeChip('energy_max', 'energy');
-  rangeChip('power_min', 'power');
-  rangeChip('power_max', 'power');
-  rangeChip('might_min', 'might');
-  rangeChip('might_max', 'might');
-  rangeChip('price_min', 'price');
-  rangeChip('price_max', 'price');
-
-  if (params.owned && params.owned !== 'any') {
-    chips.push({
-      key: 'owned',
-      label: t(`catalog.facet.owned${params.owned === 'owned' ? 'Owned' : 'Missing'}` as never),
-      remove: () => ({ owned: 'any' }),
-    });
-  }
-
-  if (params.banned_in) {
-    chips.push({
-      key: 'banned_in',
-      label: t(
-        `catalog.facet.banned${params.banned_in === '1v1' ? '1v1' : params.banned_in === '2v2' ? '2v2' : 'Any'}` as never,
-      ),
-      remove: () => ({ banned_in: undefined }),
-    });
-  }
-
-  if (params.base_only) {
-    chips.push({
-      key: 'base_only',
-      label: t('catalog.facet.baseOnly'),
-      remove: () => ({ base_only: undefined }),
-    });
-  }
-
-  return chips;
-}
-
-type CardGridProps = {
-  items: CardSummary[];
-  search: string;
-  onBeforeNavigate: () => void;
-  /** Cards per row (from 860 px); `undefined` lets the grid fill the width by itself. */
-  columns?: number;
-};
-
-/** A battlefield is printed sideways: a landscape box, and a section of its own (S3, L2). */
-function isBattlefield(card: CardSummary): boolean {
-  return cardShape(card) === 'landscape';
-}
-
-function CardGrid({ items, search, onBeforeNavigate, columns }: CardGridProps) {
-  const { t } = useTranslation('cards');
-  const headingId = useId();
-  const cards = items.filter((card) => !isBattlefield(card));
-  const battlefields = items.filter(isBattlefield);
-  // A landscape card is about as wide as 88/63 portrait cards.
-  const landscapeColumns =
-    columns === undefined ? undefined : Math.max(1, Math.round((columns * 63) / 88));
-  const template = (count: number | undefined) =>
-    count === undefined ? undefined : { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` };
-
-  const tiles = (list: CardSummary[]) =>
-    list.map((card) => (
-      <li key={card.key}>
-        <CardTile card={card} search={search} onBeforeNavigate={onBeforeNavigate} />
-      </li>
-    ));
-
-  return (
-    <>
-      {cards.length > 0 && (
-        <ul
-          className={styles.grid}
-          aria-label={t('catalog.results')}
-          data-view="grid"
-          style={template(columns)}
-        >
-          {tiles(cards)}
-        </ul>
-      )}
-      {battlefields.length > 0 && (
-        <section className={styles.battlefields} aria-labelledby={headingId}>
-          <h3 id={headingId} className={styles.sectionTitle}>
-            {t('catalog.battlefields')}
-          </h3>
-          <ul className={styles.grid} data-shape="landscape" style={template(landscapeColumns)}>
-            {tiles(battlefields)}
-          </ul>
-        </section>
-      )}
-    </>
-  );
-}
-
-type CardTileProps = {
-  card: CardSummary;
-  search: string;
-  onBeforeNavigate: () => void;
-};
-
-/** A link to the card detail (S1); hovering the image shows it bigger (S2). */
-function CardTile({ card, search, onBeforeNavigate }: CardTileProps) {
-  const { t } = useTranslation('cards');
-  const shape = cardShape(card);
-  return (
-    <Link
-      className={styles.tile}
-      to={{ pathname: `/cards/${card.set_id}/${card.card_id}`, search }}
-      onClick={onBeforeNavigate}
-    >
-      <CardHoverZoom card={card} shape={shape} className={styles.tileImage}>
-        {/* The banned stamp is the tile's only ban mark (no badge over the art): it reads every ban. */}
-        <CardImage card={card} size="tile" shape={shape} decorative />
-        {card.owned.total > 0 && (
-          <span className={styles.ownedBadge} aria-hidden="true">
-            ×{card.owned.total}
-          </span>
-        )}
-        {card.owned.total > 0 && (
-          <span className="sr-only">{t('catalog.owned', { count: card.owned.total })}</span>
-        )}
-      </CardHoverZoom>
-      <span className={styles.tileName}>{card.name}</span>
-      <span className={styles.tileId}>
-        {card.set_id} · #{card.card_id}
-      </span>
-      <div className={styles.tileFooter}>
-        <DomainPips domains={card.domains} size={16} />
-        <PriceTag price={card.price} size="sm" />
-      </div>
-    </Link>
-  );
-}
-
-function CardGridSkeleton() {
-  return (
-    <ul className={styles.grid}>
-      {Array.from({ length: 12 }).map((_, index) => (
-        <li key={index} className={styles.skeletonTile}>
-          <Skeleton label="" lines={3} />
-        </li>
-      ))}
-    </ul>
   );
 }

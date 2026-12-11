@@ -13,7 +13,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
 import type { CollectionSort } from '@/api/types';
 import { formatMoney } from '@/lib/format';
-import { AddSheet } from './AddSheet';
+import { AddToCollectionDialog } from './AddToCollectionDialog';
 import { CollectionFilters } from './CollectionFilters';
 import { CollectionItem } from './CollectionItem';
 import { CollectionTabs } from './CollectionTabs';
@@ -315,7 +315,7 @@ export function CollectionMobile({ s }: { s: CollectionScreen }) {
         params={params}
         offline={offline}
       />
-      <AddSheet
+      <AddToCollectionDialog
         open={addOpen}
         onClose={() => setAddOpen(false)}
         meta={gameMeta.data}

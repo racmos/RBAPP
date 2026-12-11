@@ -808,6 +808,8 @@ export type StorageLocation = {
   /** 1..n, the user's order. */
   position: number;
   locked: boolean;
+  /** The user's default location: where the add dialog puts new copies (one per user, 2026-12-10). */
+  is_default: boolean;
   /** The mounted deck (F16-e), else null. */
   deck_id: number | null;
   /** Copies kept there. */

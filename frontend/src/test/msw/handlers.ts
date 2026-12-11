@@ -318,6 +318,8 @@ export const handlers = [
         description: body.description ?? null,
         position: 1,
         locked: false,
+        // the user's first location is the default one (2026-12-10)
+        is_default: true,
         deck_id: null,
         copies: 0,
         cards: 0,
