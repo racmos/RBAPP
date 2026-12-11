@@ -97,6 +97,7 @@ describe('selection (F3-h S4)', () => {
     const { where } = await open();
     await userEvent.click(box('Select all on this page'));
     expect(await screen.findByText('4 lines selected')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Foil' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Foil only' }));
     await waitFor(() => expect(where()).toBe('/collection?foil=foil'), LONG);
     await waitFor(() => expect(screen.queryByText(/selected$/)).toBeNull(), LONG);
