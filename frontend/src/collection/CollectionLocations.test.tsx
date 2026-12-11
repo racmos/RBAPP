@@ -56,6 +56,7 @@ describe('Collection filter by location (F16-R5)', () => {
     await screen.findByRole('button', { name: /Ayla/ }, LONG);
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
     const sheet = await screen.findByRole('dialog', { name: 'Filter collection' });
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Location' }, LONG));
     const group = await within(sheet).findByRole('group', { name: 'Location' }, LONG);
     expect(
       within(group)
@@ -130,6 +131,7 @@ describe('Collection table "Where" column (F16-d)', () => {
     const { container } = await renderApp({ path: '/collection', width: 1440 });
     await screen.findByRole('table', { name: 'Your collection grouped by card' }, LONG);
     const sidebar = screen.getByRole('complementary', { name: 'Filter collection' });
+    await userEvent.click(await within(sidebar).findByRole('button', { name: 'Location' }, LONG));
     expect(await within(sidebar).findByRole('group', { name: 'Location' }, LONG)).toBeVisible();
     expect(await axe(container)).toHaveNoViolations();
   }, 30000);

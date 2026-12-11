@@ -66,6 +66,7 @@ describe('CatalogPage (F2-h AC3, AC4, AC7)', () => {
     await screen.findByRole('link', { name: /Ayla/ }, LONG);
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
     expect(await screen.findByRole('dialog', { name: 'Filters' }, LONG)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Domain' }));
     expect(screen.getByRole('button', { name: 'Fury (3)' })).toBeVisible();
   });
 
@@ -75,6 +76,7 @@ describe('CatalogPage (F2-h AC3, AC4, AC7)', () => {
     await screen.findByRole('link', { name: /Ayla/ }, LONG);
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
     await screen.findByRole('dialog', { name: 'Filters' }, LONG);
+    await userEvent.click(screen.getByRole('button', { name: 'Domain' }));
     await userEvent.click(screen.getByRole('button', { name: 'Fury (3)' }));
     await waitFor(() => expect(where()).toBe('/cards?domain=Fury'), LONG);
     expect(await screen.findByRole('button', { name: 'Remove filter Fury' }, LONG)).toBeVisible();
