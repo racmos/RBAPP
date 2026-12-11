@@ -153,6 +153,25 @@ describe('CardDetailView (F2-f S7)', () => {
     expect(screen.queryByText('Legal in 1v1 and 2v2')).not.toBeInTheDocument();
   });
 
+  it('draws the banned stamp over the card and its printings, read only by the bans panel', async () => {
+    const { container } = await renderView({
+      presentation: 'page',
+      card: {
+        ...cardDetail,
+        bans: { '1v1': true, '2v2': false },
+        upcoming_bans: { '2v2': '2026-11-23' },
+      },
+    });
+    const stamps = [...container.querySelectorAll('[data-ban-stamp]')];
+    // the card image, then one per printing (they share the name, so the bans)
+    expect(stamps).toHaveLength(1 + cardDetail.printings.length);
+    expect(stamps.every((stamp) => stamp.getAttribute('data-tone') === 'banned')).toBe(true);
+    expect(container.querySelector('[data-ban-stamp] .sr-only')).toBeNull();
+    // related cards have other names: no ban data, no stamp
+    const related = container.querySelector(`.${styles.relatedStrip}`);
+    expect(related?.querySelector('[data-ban-stamp]') ?? null).toBeNull();
+  });
+
   it('shows the none states for empty collections, related and decks', async () => {
     await renderView({
       presentation: 'page',

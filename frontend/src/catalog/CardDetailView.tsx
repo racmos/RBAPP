@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { CardDetail, CardMini } from '@/api/types';
@@ -82,7 +83,15 @@ export function CardDetailView({
       <div className={styles.grid} data-presentation={presentation}>
         <div className={styles.columnA}>
           <div className={styles.imageWrap}>
-            <CardImage card={card} size="full" shape={cardShape(card)} priority decorative />
+            {/* The bans panel names every ban: the stamp is only drawn (banned stamp 2026-12-10). */}
+            <CardImage
+              card={card}
+              size="full"
+              shape={cardShape(card)}
+              priority
+              decorative
+              banAnnounce="none"
+            />
           </div>
           <PricesPanel card={card} />
           <CardPriceHistory
@@ -264,6 +273,7 @@ export function CardDetailView({
                   <PrintingItem
                     key={printing.key}
                     printing={printing}
+                    bans={card}
                     current={printing.set_id === card.set_id && printing.card_id === card.card_id}
                   />
                 ))}
@@ -349,18 +359,28 @@ function imageCardFromMini(mini: CardMini): CardImageCard {
   return { ...mini, energy: null, might: null };
 }
 
-function PrintingItem({ printing, current }: { printing: CardMini; current: boolean }) {
+type PrintingItemProps = {
+  printing: CardMini;
+  current: boolean;
+  /** The card's bans: every printing shares its name, so its bans (banned stamp). */
+  bans: Pick<CardDetail, 'bans' | 'upcoming_bans'>;
+};
+
+function PrintingItem({ printing, current, bans }: PrintingItemProps) {
   const { label } = useEnumLabel();
   const market = printing.market;
   const name = `${printing.set_id} · #${printing.card_id}`;
   const ariaLabel = `${name}, ${label('rarity', printing.rarity)}`;
-  const image = imageCardFromMini(printing);
+  const image = useMemo(
+    () => ({ ...imageCardFromMini(printing), bans: bans.bans, upcoming_bans: bans.upcoming_bans }),
+    [printing, bans.bans, bans.upcoming_bans],
+  );
   const shape = cardShape(printing);
   const content = (
     <>
       {/* A small image beside the name; a mouse resting on it shows it bigger (S8). */}
       <CardHoverZoom card={image} shape={shape} className={styles.printingThumb}>
-        <CardImage card={image} size="thumb" shape={shape} decorative />
+        <CardImage card={image} size="thumb" shape={shape} decorative banAnnounce="none" />
       </CardHoverZoom>
       <span className={styles.printingKey}>{name}</span>
       <RarityDot rarity={printing.rarity} />

@@ -344,7 +344,9 @@ def list_collection(query: CollectionListQuery, user) -> dict:
     set_rank = catalog.set_order(sets)
     all_cards = db.session.query(RbCard).all()
     base_keys = catalog.base_printing_keys(all_cards, set_rank)
-    bans = bans_service.ban_map()
+    # Every ban, upcoming ones too (one query): `card_bans` and the `banned_in` filter keep
+    # the bans in effect, `upcoming_bans` of each summary the others (banned stamp).
+    bans = bans_service.ban_map(include_upcoming=True)
     cards = {(card.rbcar_rbset_id, card.rbcar_id): card for card in all_cards}
 
     lines, prices = _load_lines(user, cards, set_rank)

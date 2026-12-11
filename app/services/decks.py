@@ -128,7 +128,9 @@ class _Catalog:
             self.variants[name] = self.variants.get(name, 0) + 1
         self.base_keys = catalog.base_printing_keys(
             rows, catalog.set_order(db.session.query(RbSet).all()))
-        self.bans = {key: list(modes) for key, modes in bans_service.ban_map().items()}
+        # Every ban (one query): the rules read the bans in effect, each `DeckCard` both kinds.
+        self.ban_entries = bans_service.ban_map(include_upcoming=True)
+        self.bans = bans_service.in_effect_modes(self.ban_entries)
         self.username = user.username if user is not None else None
         self.prices, self.owned = {}, {}
 
@@ -157,11 +159,14 @@ class _Catalog:
 
     def card(self, key):
         """The `DeckCard` of a known printing: `CardMini` plus its `tags`, energy, power,
-        might, `variants` and `keywords` (F5-i)."""
+        might, `variants` and `keywords` (F5-i), `bans` and `upcoming_bans` (banned stamp)."""
         row = self.rows[key]
         owned = self.owned.get(key, 0) if self.username is not None else None
         out = _card_mini(row, market=self.market(key), owned_total=owned,
                          is_base=key in self.base_keys)
+        # Bans before the F5-i fields: those stay the last keys of a DeckCard.
+        out.update(bans=bans_service.card_bans(row.rbcar_name, self.ban_entries),
+                   upcoming_bans=bans_service.upcoming_bans(row.rbcar_name, self.ban_entries))
         out.update(tags=catalog.parse_tags(row.rbcar_tags), energy=row.rbcar_energy,
                    power=row.rbcar_power, might=row.rbcar_might,
                    variants=self.variants[bans_service.name_key(row.rbcar_name)],

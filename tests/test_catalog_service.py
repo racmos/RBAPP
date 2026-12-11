@@ -134,7 +134,7 @@ def test_card_summary_shape_order_and_values(app):
                              'type', 'supertype', 'type_raw', 'types', 'tags', 'energy',
                              'power', 'might', 'rarity', 'artist', 'image_src',
                              'image_thumb_src', 'foilable', 'is_base', 'price', 'bans',
-                             'owned']
+                             'upcoming_bans', 'owned']  # upcoming_bans: banned stamp
     assert summary['key'] == 'OGN-79a'
     assert summary['number'] == 79
     assert summary['domains'] == ['Chaos', 'Fury']

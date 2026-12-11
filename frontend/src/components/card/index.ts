@@ -1,5 +1,6 @@
 export { AbilityText } from './AbilityText';
 export { BanBadge } from './BanBadge';
+export { BanStamp, type BanAnnounce } from './BanStamp';
 export { CardArtPlaceholder } from './CardArtPlaceholder';
 export { CardHoverZoom } from './CardHoverZoom';
 export { CardImage, type CardShape } from './CardImage';
