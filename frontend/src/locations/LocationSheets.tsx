@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
-import { Sheet } from '@/components/ui/Sheet';
+import { Modal } from '@/components/ui/Modal';
 import { Switch } from '@/components/ui/Switch';
 import { pushToast } from '@/components/ui/toastStore';
 import { translateDetail, translateError } from '@/i18n';
@@ -122,7 +122,7 @@ export function NewLocationSheet({ offline, onClose }: { offline: boolean; onClo
   };
 
   return (
-    <Sheet open onClose={onClose} title={t('new')}>
+    <Modal open onClose={onClose} title={t('new')}>
       <form className={styles.body} onSubmit={submit} noValidate>
         {offline && <p className={styles.note}>{tCommon('offline.editDisabled')}</p>}
         <Field label={t('form.code')} hint={t('form.codeHint')} error={errors.codeError}>
@@ -175,7 +175,7 @@ export function NewLocationSheet({ offline, onClose }: { offline: boolean; onClo
           {t('form.create')}
         </Button>
       </form>
-    </Sheet>
+    </Modal>
   );
 }
 
@@ -241,7 +241,7 @@ export function LocationSheet({
 
   return (
     <>
-      <Sheet open onClose={onClose} title={t('editTitle', { code: location.code })}>
+      <Modal open onClose={onClose} title={t('editTitle', { code: location.code })}>
         <div className={styles.body}>
           {offline && <p className={styles.note}>{tCommon('offline.editDisabled')}</p>}
           <p className={styles.summary}>
@@ -304,7 +304,7 @@ export function LocationSheet({
             </Button>
           </div>
         </div>
-      </Sheet>
+      </Modal>
       {/* Outside the sheet: a nested dialog's close event would close the sheet too. */}
       <ConfirmLocationDelete
         location={location}
