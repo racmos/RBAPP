@@ -55,6 +55,15 @@ describe('CardHoverZoom', () => {
     expect(screen.getByTestId('dialog')).toContainElement(screen.getByTestId('card-zoom'));
   });
 
+  it('the zoomed card carries the banned stamp, drawn only (the zoom is not announced)', async () => {
+    setHover(true);
+    await renderZoom(trigger);
+    fireEvent.mouseEnter(screen.getByTestId('thumb').parentElement!);
+    const stamp = screen.getByTestId('card-zoom').querySelector('[data-ban-stamp]');
+    expect(stamp).toHaveAttribute('data-tone', 'banned');
+    expect(stamp?.querySelector('.sr-only')).toBeNull();
+  });
+
   it('never shows on a touch screen (no hover)', async () => {
     setHover(false);
     await renderZoom(trigger);

@@ -10,7 +10,10 @@ UTC calendar date of `app.utils.clock.utcnow()` (Riot announces a ban list with 
 date and no time zone, so a ban dated 23 Nov applies from 00:00 UTC that day). A ban dated
 later is UPCOMING: it is shown (`ban_info`, `list_bans`, GET /bans, `flask bans list`) but
 never applied: `ban_map()` (deck legality, the `banned_in` filter, card summaries) and
-`card_bans` only see bans in effect.
+`card_bans` only see bans in effect. Card shapes that draw an image (the banned stamp,
+2026-12-10) also carry the upcoming ones (`upcoming_bans`): their callers read
+`ban_map(include_upcoming=True)` once and `card_bans` / `in_effect_modes` keep only the bans
+in effect from it.
 
 Reads never touch the request: callers that need the bans of many cards load
 `ban_map()` once and pass it to `card_bans` / `ban_info`. Writes commit and
@@ -89,6 +92,30 @@ def card_bans(name: str, bans=None) -> dict[str, bool]:
     entries = (ban_map() if bans is None else bans).get(name_key(name), {})
     day = today() if entries else None
     return {mode: mode in entries and in_effect(entries[mode], day) for mode in GAME_MODES}
+
+
+def upcoming_bans(name: str, bans=None) -> dict[str, str]:
+    """The UPCOMING bans of `name` as `{mode: since (ISO)}`, in GAME_MODES order; `{}` when
+    none. Only a map read with `include_upcoming` holds them (the default `ban_map()` does
+    not), so callers that show them read `ban_map(include_upcoming=True)` once."""
+    entries = (ban_map(include_upcoming=True) if bans is None else bans).get(name_key(name), {})
+    if not entries:
+        return {}
+    day = today()
+    return {mode: entries[mode].since.isoformat() for mode in GAME_MODES
+            if mode in entries and not in_effect(entries[mode], day)}
+
+
+def in_effect_modes(bans) -> dict[str, list[str]]:
+    """`{name_key: [modes]}` of the bans in effect today in a `ban_map` (which may hold
+    upcoming bans): the shape `deck_rules` reads. Names without a ban in effect are left out."""
+    day = today()
+    out = {}
+    for key, entries in bans.items():
+        modes = [mode for mode, entry in entries.items() if in_effect(entry, day)]
+        if modes:
+            out[key] = modes
+    return out
 
 
 def ban_info(name: str, bans=None) -> list[dict]:

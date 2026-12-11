@@ -17,8 +17,9 @@ DETAIL_KEYS = ['id', 'name', 'mode', 'visibility', 'created_at', 'updated_at', '
                'current_seq', 'content', 'cards', 'unknown_cards', 'domains', 'counts', 'value',
                'value_unpriced', 'legality', 'warnings']
 CARD_KEYS = ['set_id', 'card_id', 'key', 'name', 'domains', 'type', 'supertype', 'rarity',
-             'image_src', 'image_thumb_src', 'is_base', 'market', 'owned_total', 'tags',
-             'energy', 'power', 'might', 'variants', 'keywords']  # F5-i
+             'image_src', 'image_thumb_src', 'is_base', 'market', 'owned_total',
+             'bans', 'upcoming_bans',  # banned stamp (2026-12-10)
+             'tags', 'energy', 'power', 'might', 'variants', 'keywords']  # F5-i
 
 # The owner's sample deck as a synthetic catalog: (id, name, type, domains, tags).
 _SAMPLE_CARDS = [

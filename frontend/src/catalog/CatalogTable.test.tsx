@@ -1,18 +1,57 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
+import { HttpResponse, http } from 'msw';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SRC_DIR, declsFor, readCss, rules } from '@/test/css';
 import { API, signedInSession } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
+import { cardList, champion, foilCommon, token } from '@/test/fixtures/cards';
 
 const LONG = { timeout: 10000 };
 
 function signedInApi() {
   server.use(http.get(`${API}/auth/session`, () => signedInSession()));
 }
+
+// Owner request 2026-12-10: banned cards carry the BANNED stamp on their image. The compact
+// ban badge already reads the bans in effect, so the stamp only reads the upcoming ones.
+function bannedListApi() {
+  const banned = { ...champion, upcoming_bans: { '2v2': '2026-11-23' } };
+  const upcoming = {
+    ...foilCommon,
+    bans: { '1v1': false, '2v2': false },
+    upcoming_bans: { '1v1': '2026-11-23' },
+  };
+  server.use(
+    http.get(`${API}/cards`, () =>
+      HttpResponse.json({
+        success: true,
+        data: { items: [banned, upcoming, token] },
+        meta: { ...cardList.meta, total: 3, pages: 1 },
+      }),
+    ),
+  );
+}
+
+describe('CatalogTable banned stamp', () => {
+  it('stamps the image cell of a banned card and reads only its upcoming ban', async () => {
+    window.localStorage.setItem('rb_cards_view', 'table');
+    signedInApi();
+    bannedListApi();
+    await renderApp({ path: '/cards', width: 1280 });
+    const table = await screen.findByRole('table', {}, LONG);
+    const stamps = table.querySelectorAll('[data-ban-stamp]');
+    expect([...stamps].map((stamp) => stamp.getAttribute('data-tone'))).toEqual([
+      'banned',
+      'upcoming',
+    ]);
+    // the Bans column reads the bans in effect
+    expect(stamps[0].querySelector('.sr-only')?.textContent).toBe('Banned in 2v2 from 23 Nov 2026');
+    expect(stamps[1].querySelector('.sr-only')?.textContent).toBe('Banned in 1v1 from 23 Nov 2026');
+  });
+});
 
 describe('CatalogTable (F2-i S4)', () => {
   it('renders 13 columns at 1024 px inside a horizontal scroll wrapper', async () => {

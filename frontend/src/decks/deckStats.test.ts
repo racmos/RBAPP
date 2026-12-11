@@ -22,6 +22,8 @@ const card = (overrides: Partial<DeckCard> = {}): DeckCard => {
     is_base: true,
     market: null,
     owned_total: 0,
+    bans: { '1v1': false, '2v2': false },
+    upcoming_bans: {},
     tags: [],
     energy: null,
     power: null,

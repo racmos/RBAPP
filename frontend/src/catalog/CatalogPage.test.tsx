@@ -6,13 +6,58 @@ import { axe } from 'vitest-axe';
 import { API, failure, signedInSession } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/renderApp';
-import { cardList } from '@/test/fixtures/cards';
+import { cardList, champion, foilCommon, token } from '@/test/fixtures/cards';
 
 const LONG = { timeout: 10000 };
 
 function signedInApi() {
   server.use(http.get(`${API}/auth/session`, () => signedInSession()));
 }
+
+// Owner request 2026-12-10: banned cards carry the BANNED stamp on their image. The stamp is the
+// only ban mark of a grid tile (no compact badge over the art), so it reads every ban.
+function bannedListApi() {
+  const banned = { ...champion, upcoming_bans: { '2v2': '2026-11-23' } };
+  const upcoming = {
+    ...foilCommon,
+    bans: { '1v1': false, '2v2': false },
+    upcoming_bans: { '1v1': '2026-11-23' },
+  };
+  server.use(
+    http.get(`${API}/cards`, () =>
+      HttpResponse.json({
+        success: true,
+        data: { items: [banned, upcoming, token] },
+        meta: { ...cardList.meta, total: 3, pages: 1 },
+      }),
+    ),
+  );
+}
+
+describe('CatalogPage banned stamp', () => {
+  it('stamps the tiles of banned cards: red now, orange upcoming, read once', async () => {
+    signedInApi();
+    bannedListApi();
+    await renderApp({ path: '/cards', width: 390 });
+    const ayla = await screen.findByRole('link', { name: /Ayla/ }, LONG);
+    const wisp = screen.getByRole('link', { name: /Ember Wisp/ });
+    const stamp = ayla.querySelector('[data-ban-stamp]')!;
+    expect(stamp).toHaveAttribute('data-tone', 'banned');
+    expect(stamp.querySelector('.sr-only')?.textContent).toBe(
+      'Banned in 1v1. Banned in 2v2 from 23 Nov 2026',
+    );
+    // no compact ban badge over the art: every ban text of the tile is inside the stamp
+    const banTexts = [...ayla.querySelectorAll('*')].filter(
+      (el) => el.children.length === 0 && /1v1|2v2/.test(el.textContent ?? ''),
+    );
+    expect(banTexts.length).toBeGreaterThan(0);
+    expect(banTexts.every((el) => stamp.contains(el))).toBe(true);
+    expect(ayla).not.toHaveTextContent(/Banned in 1v1.*Banned in 1v1/);
+    expect(wisp.querySelector('[data-ban-stamp]')).toHaveAttribute('data-tone', 'upcoming');
+    const others = screen.getAllByRole('link').filter((link) => link !== ayla && link !== wisp);
+    expect(others.some((link) => link.querySelector('[data-ban-stamp]'))).toBe(false);
+  });
+});
 
 describe('CatalogPage (F2-h AC3, AC4, AC7)', () => {
   it('renders the catalog grid at 390 px', async () => {

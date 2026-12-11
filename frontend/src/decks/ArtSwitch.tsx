@@ -32,13 +32,30 @@ function countsIn(editor: DeckEditor, zone: LineZone): Record<string, number> {
   return counts;
 }
 
+type PrintingFactsProps = {
+  printing: CardMini;
+  source: boolean;
+  /** The deck card: every printing shares its name, so its bans (banned stamp). */
+  card: DeckCard;
+};
+
 /** Thumb, printing code, rarity, price and the caller's copies of one printing. */
-function PrintingFacts({ printing, source }: { printing: CardMini; source: boolean }) {
+function PrintingFacts({ printing, source, card }: PrintingFactsProps) {
   const { t } = useTranslation('decks');
-  const image = useMemo(() => ({ ...printing, energy: null, might: null }), [printing]);
+  const image = useMemo(
+    () => ({
+      ...printing,
+      energy: null,
+      might: null,
+      bans: card.bans,
+      upcoming_bans: card.upcoming_bans,
+    }),
+    [printing, card.bans, card.upcoming_bans],
+  );
   return (
     <>
-      <CardImage card={image} size="thumb" decorative className={styles.thumb} />
+      {/* the deck row reads the bans: here the stamp is only drawn */}
+      <CardImage card={image} size="thumb" decorative className={styles.thumb} banAnnounce="none" />
       <span className={styles.facts}>
         <span className={styles.code}>{printing.key}</span>
         <RarityDot rarity={printing.rarity} showLabel />
@@ -105,7 +122,7 @@ function LineChoices({
               className={styles.item}
               data-source={isSource ? 'true' : undefined}
             >
-              <PrintingFacts printing={printing} source={isSource} />
+              <PrintingFacts printing={printing} source={isSource} card={source} />
               <span className={styles.stepper}>
                 {!isSource && (
                   <Guarded
@@ -176,7 +193,11 @@ function SlotChoices({
                   onChange={() => setChosen(printing.key)}
                   className={styles.radio}
                 />
-                <PrintingFacts printing={printing} source={printing.key === source.key} />
+                <PrintingFacts
+                  printing={printing}
+                  source={printing.key === source.key}
+                  card={source}
+                />
               </label>
             </li>
           ))}

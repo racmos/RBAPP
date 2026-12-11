@@ -105,7 +105,13 @@
   },
   "rarityLabel": "Rarity: {{rarity}}",
   "ban": {
-    "full": "Banned in {{modes}}"
+    "full": "Banned in {{modes}}",
+    "stamp": {
+      "banned": "Banned",
+      "bannedFrom": "Banned from {{date}}",
+      "from": "From {{date}}",
+      "upcoming": "Banned in {{modes}} from {{date}}"
+    }
   },
   "price": {
     "none": "No price"

@@ -339,6 +339,31 @@ describe('Art switch (owner request 2)', () => {
   }, 40000);
 });
 
+// Owner request 2026-12-10: a banned card carries the BANNED stamp wherever its image shows.
+describe('Banned stamp in a deck', () => {
+  it('stamps the row of a banned card and every printing of its art switch', async () => {
+    const banned = { ...discipline, bans: { '1v1': true, '2v2': false } };
+    const deck: DeckDetail = {
+      ...rivenDeck,
+      cards: { ...rivenDeck.cards, [banned.key]: banned },
+    };
+    await openDeck({ deck });
+    const row = rowsNamed(section(/^Main deck$/), 'Discipline')[0];
+    expect(row.querySelector('[data-ban-stamp]')).toHaveAttribute('data-tone', 'banned');
+    const others = rowsOf(section(/^Main deck$/)).filter((other) => other !== row);
+    expect(others.some((other) => other.querySelector('[data-ban-stamp]'))).toBe(false);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change art of Discipline' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Choose art for Discipline (Main deck)',
+    });
+    await within(dialog).findByText('OGS-7', {}, LONG);
+    const stamps = dialog.querySelectorAll('[data-ban-stamp]');
+    // the printings share the name, so its bans
+    expect(stamps).toHaveLength(3);
+  }, 30000);
+});
+
 describe('Several printings of one card (owner request 3)', () => {
   /** The legal deck with its 3 Discipline in 3 printings, the two alt arts listed last. */
   const threeArts = deckDetail(

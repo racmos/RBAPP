@@ -10,7 +10,7 @@ printings of a name (F2-a `name_key`); prices and bans come from the caller.
 import re
 
 from app.schemas.game_domain import CARD_TYPES, DOMAINS, RARITIES, SUPERTYPES
-from app.services.bans import card_bans, name_key
+from app.services.bans import card_bans, name_key, upcoming_bans
 
 _LEADING_DIGITS = re.compile(r'\d+')
 _DIGIT_RUNS = re.compile(r'(\d+)')
@@ -269,7 +269,11 @@ def base_printing_keys(cards, set_rank):
 
 
 def card_summary(card, *, set_rank, base_keys, price=None, bans=None, owned=None):
-    """The `CardSummary` of the API contract, keys in contract order."""
+    """The `CardSummary` of the API contract, keys in contract order.
+
+    `bans` is the caller's `ban_map`: `bans` flags the bans in effect, `upcoming_bans` lists
+    the upcoming ones (`{mode: ISO date}`) when the map was read with `include_upcoming`.
+    Without a map no upcoming ban is read (never an extra query)."""
     parsed_type, supertype = parse_type(card.rbcar_type)
     return {
         'set_id': card.rbcar_rbset_id,
@@ -294,5 +298,6 @@ def card_summary(card, *, set_rank, base_keys, price=None, bans=None, owned=None
         'is_base': (card.rbcar_rbset_id, card.rbcar_id) in base_keys,
         'price': price,
         'bans': card_bans(card.rbcar_name, bans),
+        'upcoming_bans': upcoming_bans(card.rbcar_name, {} if bans is None else bans),
         'owned': dict(owned) if owned is not None else {'total': 0, 'foil': 0},
     }

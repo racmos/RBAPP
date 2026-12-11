@@ -90,7 +90,7 @@ export function CardHoverZoom({
         aria-hidden="true"
         style={{ left, top, width: `${size.width}px`, height: `${size.height}px` }}
       >
-        <CardImage card={card} size="full" shape={shape} decorative priority />
+        <CardImage card={card} size="full" shape={shape} decorative priority banAnnounce="none" />
       </div>,
       host,
     );
