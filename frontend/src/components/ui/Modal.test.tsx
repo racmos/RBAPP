@@ -80,6 +80,24 @@ describe('Modal (F2-f S10)', () => {
     );
   });
 
+  it('keeps a small modal as a centred box on a phone; only the big ones take the screen (feedback 2026-12-11)', () => {
+    const css = readCss(join(SRC_DIR, 'components/ui/Modal.module.css'));
+    const phone = rules(css).filter((rule) => rule.atRules.includes('media (max-width: 679.98px)'));
+    const selectors = phone.flatMap((rule) => rule.selectors);
+    // the small `.modal` is not stretched to the whole screen and glued to the top ...
+    expect(selectors).not.toContain('.modal');
+    expect(selectors).not.toContain('.modal .surface');
+    // ... while the wide ones still fill it
+    expect(selectors).toEqual(expect.arrayContaining(['.lg', '.xl', '.full']));
+    // the base rule keeps it centred with a margin around it
+    expect(declsFor(css, '.modal')).toEqual(
+      expect.arrayContaining([
+        { prop: 'width', value: 'min(560px, calc(100vw - 2 * var(--pad)))' },
+        { prop: 'margin', value: 'auto' },
+      ]),
+    );
+  });
+
   it('still renders the title and content', async () => {
     await renderModal({ size: 'xl' });
     expect(screen.getByRole('heading', { name: 'Test modal' })).toBeVisible();

@@ -1119,6 +1119,8 @@ The price alerts screen and the unread badge, in `frontend/src/wishlists/` (stri
   label is only the accessible name (view toggles, chart ranges).
 - **Dialogs and sheets.** The `Modal` surface is opaque (`--bg-0` under the `--panel-3` tone); only
   the backdrop dims the page (S24 o).
+  On a phone (below 680 px) only the big modals (`lg`, `xl`, `full`) fill the screen; the default-size `Modal`
+  (confirmations, short forms) stays a centred box with a margin around it (owner feedback 2026-12-11).
 - **Checkboxes.** `components/ui/Checkbox` is a toggle button that lights up when checked (accent
   fill, dark ink, glow, check mark as the non-colour cue). It is still a native checkbox, stretched
   over the button and transparent, so `getByRole('checkbox', {name})`, Space and the focus ring
