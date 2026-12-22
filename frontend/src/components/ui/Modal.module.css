@@ -53,8 +53,9 @@
     min-height: 0;
   }
 
+  /* The big modals fill a phone's screen; the small one (`.modal`) stays a centred box with a margin
+     around it (owner feedback 2026-12-11). */
   @media (max-width: 679.98px) {
-    .modal,
     .lg,
     .xl,
     .full {
@@ -66,7 +67,6 @@
       border-radius: 0;
     }
 
-    .modal .surface,
     .lg .surface,
     .xl .surface,
     .full .surface {
