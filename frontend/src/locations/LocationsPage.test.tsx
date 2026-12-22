@@ -247,6 +247,19 @@ describe('LocationsPage at 390 px (F16-c)', () => {
     );
   }, 20000);
 
+  it('opens the new and edit boxes centred in the window, not as a bottom sheet (feedback 2026-12-11)', async () => {
+    withLocations();
+    await openPage();
+    await list();
+    await userEvent.click(screen.getByRole('button', { name: 'New location' }));
+    const create = await screen.findByRole('dialog', { name: 'New location' });
+    expect(create.className).not.toMatch(/sheet/);
+    await userEvent.click(within(create).getByRole('button', { name: 'Close' }));
+    await userEvent.click(openButton('B001-F001-P0001'));
+    const edit = await screen.findByRole('dialog', { name: 'Location B001-F001-P0001' });
+    expect(edit.className).not.toMatch(/sheet/);
+  }, 20000);
+
   it('deletes after a confirmation that says where the copies go', async () => {
     withLocations();
     server.use(http.delete(`${API}/locations/:id`, () => ok({ deleted: binder })));
