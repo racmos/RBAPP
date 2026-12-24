@@ -27,6 +27,9 @@ import type {
   DeckListItem,
   DeckPatchBody,
   DeckShare,
+  DeckToCollectionBody,
+  DeckToCollectionPreview,
+  DeckToCollectionResult,
   DeckVersionDetail,
   DeckVersionItem,
   DeckVsCollection,
@@ -1362,6 +1365,14 @@ export const missingToWishlist = (id: number, wishlistId?: number) =>
     method: 'POST',
     body: wishlistId ? { wishlist_id: wishlistId } : {},
   });
+
+/** "Add deck to collection": the deck's zones with the printings of every card name. */
+export const getDeckToCollection = (id: number, signal?: AbortSignal) =>
+  request<DeckToCollectionPreview>(`/decks/${id}/to-collection`, { signal });
+
+/** Add the chosen copies of a deck to the collection, in one location (all or nothing). */
+export const addDeckToCollection = (id: number, body: DeckToCollectionBody) =>
+  request<DeckToCollectionResult>(`/decks/${id}/to-collection`, { method: 'POST', body });
 
 // --- Wishlists (F3-f-2) ---
 

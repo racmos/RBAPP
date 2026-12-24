@@ -7,6 +7,9 @@ import type {
   DeckHead,
   DeckLegality,
   DeckListItem,
+  DeckPrinting,
+  DeckToCollectionLine,
+  DeckToCollectionPreview,
   DeckUnknownCard,
   GameMode,
 } from '@/api/types';
@@ -369,3 +372,62 @@ export const draftDeck = deckDetail(
 
 export const deckDetails: DeckDetail[] = [rivenDeck, legalDeck, draftDeck];
 export const deckList: DeckListItem[] = deckDetails.map(listItemOf);
+
+// --- Deck to collection (2026-12-24) ---
+
+const printingOf = (c: DeckCard): DeckPrinting => ({
+  set_id: c.set_id,
+  card_id: c.card_id,
+  image_src: c.image_src,
+  rarity: c.rarity,
+  is_base: c.is_base,
+  // the server's rule: commons and uncommons, never runes
+  foilable: c.type !== 'Rune' && (c.rarity === 'Common' || c.rarity === 'Uncommon'),
+});
+
+const miniOf = (c: DeckCard): CardMini => ({
+  set_id: c.set_id,
+  card_id: c.card_id,
+  key: c.key,
+  name: c.name,
+  domains: c.domains,
+  type: c.type,
+  supertype: c.supertype,
+  rarity: c.rarity,
+  image_src: c.image_src,
+  image_thumb_src: null,
+  is_base: c.is_base,
+  market: c.market,
+  owned_total: c.owned_total ?? 0,
+});
+
+const toLine = (c: DeckCard, qty: number, printings: DeckCard[] = [c]): DeckToCollectionLine => ({
+  card: miniOf(c),
+  qty,
+  printings: printings.map(printingOf),
+});
+
+/**
+ * `GET /decks/41/to-collection` of the Riven deck with an empty sideboard: legend 1 (Rare),
+ * champion 1 (Epic, two printings), main 39 (Discipline, a common, in three printings: OGN-310,
+ * OGS-7 Rare, OGN-310a Showcase), battlefields 3 and runes 12: 56 copies in five zones.
+ */
+export const rivenToCollection: DeckToCollectionPreview = {
+  zones: [
+    { zone: 'legend', copies: 1, lines: [toLine(rivenLegend, 1)] },
+    {
+      zone: 'champion',
+      copies: 1,
+      lines: [toLine(rivenChampion, 1, [rivenChampion, championAlt])],
+    },
+    {
+      zone: 'main',
+      copies: 39,
+      lines: mainCards.map((c, index) => toLine(c, 3, index === 0 ? [c, ...disciplineAlts] : [c])),
+    },
+    { zone: 'battlefields', copies: 3, lines: battlefields.map((c) => toLine(c, 1)) },
+    { zone: 'runes', copies: 12, lines: [toLine(chaosRune, 7), toLine(calmRune, 5)] },
+    { zone: 'sideboard', copies: 0, lines: [] },
+  ],
+  defaults: { condition: 'NM', language: 'English' },
+};

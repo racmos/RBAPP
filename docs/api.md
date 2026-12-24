@@ -967,6 +967,60 @@ no max price, no note, in the `vs-collection` order. -> 200 (keys in this order)
 - 12 SQL statements whatever the number of missing names (the 8 above, the lists, the lines of
   the list, one INSERT for the new lines, the list's date); raised lines add their UPDATE.
 
+### Deck to collection (2026-12-24)
+
+"Add deck to collection" (owner request 2026-12-24): `app/api/v1/decks.py`, both `U`, logic in
+`app/services/deck_to_collection.py`. Only the owner: another user's deck or an unknown id ->
+the 404 envelope. Both read the deck's **current version** in the dialog's zones, in this
+order: `legend`, `champion`, `main`, `battlefields`, `runes`, `sideboard` (the workbench is not
+part of the deck). Cards missing from the catalog are left out.
+
+`GET /decks/<id>/to-collection` (`api_v1.deck_to_collection_preview`) -> 200 (keys in this
+order):
+
+```
+{zones: [{zone, copies, lines: [{card: CardMini, qty,
+          printings: [{set_id, card_id, image_src, rarity, is_base, foilable}]}]}],
+ defaults: {condition: "NM", language: "English"}}
+```
+
+- Every zone is listed, empty ones too (`copies: 0`, `lines: []`); `copies` = the zone's
+  copies, `lines` one per printing of the zone in content order, `card` the deck's printing
+  (`market` its price, `owned_total` the caller's copies of it).
+- `printings` = every printing of the card **name** (alt arts), in set and number order;
+  `foilable` = the printing can be foil (`catalog.is_foilable`: common or uncommon, never a
+  rune).
+- 8 SQL statements whatever the size of the deck (user, head, current version, cards, sets,
+  prices x2, the caller's copies of the deck's printings).
+
+`POST /decks/<id>/to-collection` (`api_v1.deck_to_collection_add`), body `DeckToCollection`:
+
+```
+{copies: [{set, id, foil (bool, default false), qty (1..99)}] (1..200 items),
+ condition? (CONDITIONS or null), language? (<= 40 characters or null), location_id (int)}
+```
+
+- Absent or `null` condition / language = `NM` / `English` (S4).
+- Every copy must be a printing of a card **name of the deck** (any printing of it, so an alt
+  art is fine): an unknown card (`unknown card SET-ID`) or another name (`SET-ID is not in the
+  deck`) -> 400 `validation_error` with `details[].field` `copies.<index>` (`invalid_value`).
+  At most the deck's copies of each name (every zone above added): more -> 400
+  `validation_error`, `field` `copies`, `more copies of NAME than the deck has (N)`
+  (`out_of_range`).
+- `foil: true` on a printing without a foil version -> 400 `foil_not_allowed`.
+- `location_id` is required (absent -> 400 `validation_error`); another user's or an unknown
+  location -> 404; a locked one -> 409 `location_locked` `params {codes}`.
+- Copies with the same printing and foil are one collection line, added like `POST
+  /collection` does (merged into the caller's identical line: same condition, language, no
+  purchase price, not for sale); the added copies go to the location (on top of what the line
+  already has there; its other locations are kept). Everything is checked first and the add is
+  **one transaction, all or nothing**.
+- -> 200 `{added: {copies, lines, merged}, location: {id, code}}`: `lines` = the distinct
+  printing + foil choices, `merged` = those that joined an existing line.
+- Statements: 8 + 2 per distinct line (session, head, version, the cards of the deck and the
+  copies; per line its identical-line SELECT and its INSERT or UPDATE; the location, the lines'
+  quantities, their assignments, one INSERT of the assignments).
+
 ### Wishlists (F3-f-2)
 
 `app/api/v1/wishlists.py`, all `U`, logic in `app/services/wishlists.py`, tables of migration

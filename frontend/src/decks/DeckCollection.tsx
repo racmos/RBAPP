@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Icon } from '@/components/ui/Icon';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { formatMoney, formatNumber } from '@/lib/format';
+import { DeckToCollection } from './DeckToCollection';
 import { MissingToWishlist } from './MissingToWishlist';
 import { useDeckVsCollection } from './queries';
 import type { DeckEditor } from './useDeckEditor';
@@ -103,6 +104,7 @@ export function DeckCollection({ editor }: { editor: DeckEditor }) {
   const { deck, offline, dirty } = editor;
   const query = useDeckVsCollection(deck.id);
   const [picking, setPicking] = useState(false);
+  const [adding, setAdding] = useState(false);
   const data = query.data;
   const missingNames = data?.missing.length ?? 0;
   const reason = offline
@@ -113,6 +115,17 @@ export function DeckCollection({ editor }: { editor: DeckEditor }) {
         : t('vs.loading')
       : missingNames === 0
         ? t('vs.nothingMissing')
+        : null;
+  // "Add deck to collection" (2026-12-24): the same guard, but a deck with nothing missing can
+  // still be added; only an empty deck cannot.
+  const addReason = offline
+    ? t('vs.offline')
+    : !data
+      ? query.isError
+        ? t('vs.error')
+        : t('vs.loading')
+      : data.names === 0
+        ? t('toCollection.emptyDeck')
         : null;
 
   let body;
@@ -142,26 +155,45 @@ export function DeckCollection({ editor }: { editor: DeckEditor }) {
     <section className={styles.panel} aria-labelledby={id}>
       <div className={styles.header}>
         <h2 id={id}>{t('vs.title')}</h2>
-        <Button
-          size="sm"
-          disabled={reason !== null}
-          title={reason ?? undefined}
-          aria-describedby={reason ? `${id}-reason` : undefined}
-          aria-haspopup="dialog"
-          onClick={() => setPicking(true)}
-        >
-          <Icon name="bookmark" size={16} />
-          {t('vs.toWishlist')}
-        </Button>
-        {reason && (
-          <span id={`${id}-reason`} className="sr-only">
-            {reason}
-          </span>
-        )}
+        <div className={styles.headerActions}>
+          <Button
+            size="sm"
+            disabled={addReason !== null}
+            title={addReason ?? undefined}
+            aria-describedby={addReason ? `${id}-add-reason` : undefined}
+            aria-haspopup="dialog"
+            onClick={() => setAdding(true)}
+          >
+            <Icon name="plus" size={16} />
+            {t('toCollection.button')}
+          </Button>
+          {addReason && (
+            <span id={`${id}-add-reason`} className="sr-only">
+              {addReason}
+            </span>
+          )}
+          <Button
+            size="sm"
+            disabled={reason !== null}
+            title={reason ?? undefined}
+            aria-describedby={reason ? `${id}-reason` : undefined}
+            aria-haspopup="dialog"
+            onClick={() => setPicking(true)}
+          >
+            <Icon name="bookmark" size={16} />
+            {t('vs.toWishlist')}
+          </Button>
+          {reason && (
+            <span id={`${id}-reason`} className="sr-only">
+              {reason}
+            </span>
+          )}
+        </div>
       </div>
       <p className={styles.muted}>{t('vs.hint')}</p>
       {dirty && <p className={styles.muted}>{t('vs.stale')}</p>}
       {body}
+      {data && <DeckToCollection deckId={deck.id} open={adding} onClose={() => setAdding(false)} />}
       {data && (
         <MissingToWishlist
           deckId={deck.id}

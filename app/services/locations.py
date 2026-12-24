@@ -18,8 +18,8 @@ serves the take into a location (`take_copies`, the mount of F16-e) and the remo
 when a line's quantity drops (`release`, used by `collection_write`).
 
 Public writes are scoped to one user and commit when they succeed, rolling back when they
-raise; `release`, `carry` and `place_lines` leave the transaction to the caller. No Flask
-objects here.
+raise; `release`, `carry`, `place_lines` and `assign_many` leave the transaction to the
+caller. No Flask objects here.
 """
 import re
 from dataclasses import dataclass
@@ -556,6 +556,52 @@ def place_lines(user, lines, location_id) -> None:
     for line, deltas in plans:
         _apply(line, deltas)
     db.session.flush()
+
+
+def assign_many(user, location_id, quantities: dict) -> RbLocation:
+    """Put unassigned copies of several of the user's lines in one location ("add deck to
+    collection"): `quantities` is `{line id: qty}`, each added to what the line already has
+    there. The location must be the user's (LocationNotFound) and unlocked (LocationLocked
+    naming it); every line must be the user's (LineNotFound); a qty under 1 is a ValueError and
+    more than a line's unassigned copies a LocationOverQuantity(unassigned, qty). Checks come
+    before any write. Fixed statements whatever the number of lines. The caller commits."""
+    for qty in quantities.values():
+        _check_qty(qty)
+    location = _owned_location(user, location_id)
+    if location.rbloc_locked:
+        raise LocationLocked([location.rbloc_id], [{'location_id': location.rbloc_id,
+                                                    'code': location.rbloc_code}])
+    line_ids = list(quantities)
+    if not line_ids:
+        return location
+    db.session.flush()
+    totals = dict(db.session.execute(sa.select(RbCollection.rbcol_id, RbCollection.rbcol_quantity)
+                                     .where(RbCollection.rbcol_id.in_(line_ids),
+                                            RbCollection.rbcol_user == user.username)).all())
+    missing = [line_id for line_id in line_ids if line_id not in totals]
+    if missing:
+        raise LineNotFound(missing)
+    # One read of every assignment of the lines, so the writes need no further SELECT.
+    held = list(db.session.execute(sa.select(RbCollectionLocation).where(
+        RbCollectionLocation.rbcll_line_id.in_(line_ids))).scalars())
+    assigned, here = {}, {}
+    for row in held:
+        assigned[row.rbcll_line_id] = assigned.get(row.rbcll_line_id, 0) + row.rbcll_qty
+        if row.rbcll_location_id == location.rbloc_id:
+            here[row.rbcll_line_id] = row
+    for line_id, qty in quantities.items():
+        free = totals[line_id] - assigned.get(line_id, 0)
+        if qty > free:
+            raise LocationOverQuantity(free, qty)
+    for line_id, qty in quantities.items():
+        if line_id in here:
+            here[line_id].rbcll_qty += qty
+        else:
+            db.session.add(RbCollectionLocation(rbcll_line_id=line_id,
+                                                rbcll_location_id=location.rbloc_id,
+                                                rbcll_qty=qty))
+    db.session.flush()
+    return location
 
 
 def remove_copies(user, line_id, location_id, qty: int) -> None:

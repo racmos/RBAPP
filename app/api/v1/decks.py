@@ -1,7 +1,7 @@
 """Decks v2 endpoints (F5-d): GET/POST /decks, GET/PATCH/DELETE /decks/<id>,
 PUT /decks/<id>/content, versions, restore and diff; duplicate; text import and export (F5-e);
 share link and the public read-only deck (F5-g); the deck against the collection and "missing
-to wishlist" (F5-f). Only the owner sees a deck (D-F5-9), except through its share link."""
+to wishlist" (F5-f); "add deck to collection" (2026-12-24). Only the owner sees a deck (D-F5-9), except through its share link."""
 from flask import abort, current_app, request
 from flask_login import current_user, login_required
 from werkzeug.exceptions import NotFound
@@ -14,8 +14,10 @@ from app.errors import http_error_response
 from app.schemas.validation import validate_json, validate_query
 from app.schemas.validators import (DeckContentPut, DeckCreate, DeckDiffQuery, DeckDuplicate,
                                     DeckExportQuery, DeckImport, DeckImportPreview,
-                                    DeckMissingToWishlist, DeckPatch, DeckVersionCreate)
-from app.services import deck_share, deck_vs_collection, decks
+                                    DeckMissingToWishlist, DeckPatch, DeckToCollection,
+                                    DeckVersionCreate)
+from app.services import deck_share, deck_to_collection, deck_vs_collection, decks, locations
+from app.services.collection_write import FoilNotAllowed
 from app.services.decks import (DeckNotFound, DuplicateName, FormatUnknown, HardLimitExceeded,
                                 UnknownCards, VersionNotFound)
 from app.services.wishlists import ListNotFound
@@ -254,3 +256,45 @@ def missing_to_wishlist(deck_id):
     if not request.get_data():
         return _missing_to_wishlist(deck_id)
     return _missing_to_chosen_wishlist(deck_id)
+
+
+@api_v1.get('/decks/<int:deck_id>/to-collection')
+@login_required
+def deck_to_collection_preview(deck_id):
+    """The current version per zone with every printing of each card name and whether it can
+    be foil, for "Add deck to collection" (2026-12-24)."""
+    return _guarded(lambda: _json(deck_to_collection.preview(current_user, deck_id)))
+
+
+def _to_collection(deck_id, data):
+    copies = [item.model_dump() for item in data.copies]
+    try:
+        return _json(deck_to_collection.add_to_collection(
+            current_user, deck_id, copies, location_id=data.location_id,
+            condition=data.condition, language=data.language))
+    except deck_to_collection.InvalidCopies as exc:
+        code = (DetailCode.OUT_OF_RANGE if exc.details[0]['field'] == 'copies'
+                else DetailCode.INVALID_VALUE)
+        return fail('Validation Error', 'Invalid request data', 400,
+                    details=[{**detail, 'type': 'value_error', 'code': code.value}
+                             for detail in exc.details],
+                    code=ErrorCode.VALIDATION_ERROR)
+    except FoilNotAllowed:
+        return fail('Bad Request', 'This card has no foil version.', 400,
+                    code=ErrorCode.FOIL_NOT_ALLOWED)
+    except locations.LocationLocked as exc:
+        codes = ', '.join(entry['code'] for entry in exc.locked)
+        return fail('Conflict', f'Locked locations cannot change: {codes}. Unlock them first.',
+                    409, code=ErrorCode.LOCATION_LOCKED, params={'codes': codes})
+    except locations.LocationNotFound:
+        abort(404)
+
+
+@api_v1.post('/decks/<int:deck_id>/to-collection')
+@login_required
+@validate_json(DeckToCollection)
+def deck_to_collection_add(deck_id):
+    """Add the chosen copies of the deck (`{copies: [{set, id, foil, qty}], condition?,
+    language?, location_id}`) to the caller's collection in one transaction (2026-12-24)."""
+    data = request.validated_data
+    return _guarded(lambda: _to_collection(deck_id, data))

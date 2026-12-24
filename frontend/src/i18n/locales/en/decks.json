@@ -504,5 +504,38 @@
       "capped_one": "{{count}} card was capped at 99 copies.",
       "capped_other": "{{count}} cards were capped at 99 copies."
     }
+  },
+  "toCollection": {
+    "button": "Add deck to collection",
+    "title": "Add deck to collection",
+    "emptyDeck": "This deck has no cards yet.",
+    "hint": "Every copy starts as the deck's printing, not foil. Pick another printing per copy if you own an alt art; foil exists for commons and uncommons only.",
+    "loading": "Loading the deck's cards",
+    "error": "The deck's cards could not be loaded.",
+    "zones": "Zones",
+    "zoneOption": "{{zone}} ({{count}})",
+    "card": "Card",
+    "copiesHeader": "Copies",
+    "printing": "Printing",
+    "foil": "Foil",
+    "noFoil": "No foil version",
+    "perCopy": "Choose per copy",
+    "times": "× {{count}}",
+    "rowGroup_one": "{{name}}, {{count}} copy",
+    "rowGroup_other": "{{name}}, {{count}} copies",
+    "rowCopy": "{{name}}, copy {{n}}",
+    "copyN": "Copy {{n}}",
+    "printingLabel": "{{set}} · #{{number}} · {{rarity}}",
+    "copies_one": "{{count}} copy",
+    "copies_other": "{{count}} copies",
+    "zonesCount_one": "{{count}} zone",
+    "zonesCount_other": "{{count}} zones",
+    "lines_one": "{{count}} line",
+    "lines_other": "{{count}} lines",
+    "summary": "{{copies}} from {{zones}}",
+    "nothingChosen": "Mark at least one zone with cards.",
+    "add": "Add",
+    "result": "Added {{copies}} ({{lines}}) to {{code}}.",
+    "openCollection": "Open collection"
   }
 }

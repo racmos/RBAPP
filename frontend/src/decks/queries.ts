@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  addDeckToCollection,
   createDeck,
   createDeckVersion,
   deleteDeck,
@@ -7,6 +8,7 @@ import {
   duplicateDeck,
   exportDeckText,
   getDeck,
+  getDeckToCollection,
   getDeckVersion,
   getDeckVsCollection,
   importDeck,
@@ -20,7 +22,12 @@ import {
   shareDeck,
   unshareDeck,
 } from '@/api/endpoints';
-import type { DeckCreateBody, DeckImportBody, DeckPatchBody } from '@/api/types';
+import type {
+  DeckCreateBody,
+  DeckImportBody,
+  DeckPatchBody,
+  DeckToCollectionBody,
+} from '@/api/types';
 import { ApiError } from '@/api/errors';
 import { useGameMeta } from '@/catalog';
 import { WISHLISTS_KEY } from '@/wishlists';
@@ -33,6 +40,8 @@ export const deckKey = (id: number) => ['decks', 'detail', id] as const;
 const versionsKey = (id: number) => ['decks', 'versions', id] as const;
 /** The deck against the collection (F5-f); every saved change of the deck invalidates it. */
 export const vsCollectionKey = (id: number) => ['decks', 'vs-collection', id] as const;
+/** "Add deck to collection": the deck's zones with the printings of every name. */
+export const toCollectionKey = (id: number) => ['decks', 'to-collection', id] as const;
 
 const notFound = (error: unknown) => error instanceof ApiError && error.status === 404;
 const retry = (count: number, error: unknown) => !notFound(error) && count < 1;
@@ -224,5 +233,33 @@ export function useMissingToWishlist(id: number) {
   return useMutation({
     mutationFn: (wishlistId: number) => missingToWishlist(id, wishlistId),
     onSuccess: () => client.invalidateQueries({ queryKey: WISHLISTS_KEY }),
+  });
+}
+
+/** `GET /decks/:id/to-collection`, read only while the dialog is open. */
+export function useDeckToCollectionPreview(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: toCollectionKey(id),
+    queryFn: ({ signal }) => getDeckToCollection(id, signal),
+    staleTime: STALE_MS,
+    retry,
+    enabled: enabled && validId(id),
+  });
+}
+
+/** `POST /decks/:id/to-collection`: the collection, the owned counts of the catalog, the
+ *  locations and this deck's comparison with the collection all change, so they are refreshed. */
+export function useDeckToCollection(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DeckToCollectionBody) => addDeckToCollection(id, body),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['collection'] }),
+        client.invalidateQueries({ queryKey: ['cards'] }),
+        client.invalidateQueries({ queryKey: ['locations'] }),
+        client.invalidateQueries({ queryKey: vsCollectionKey(id) }),
+        client.invalidateQueries({ queryKey: toCollectionKey(id) }),
+      ]),
   });
 }
