@@ -315,6 +315,30 @@ function Form({
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate>
+      {/* Cancel and Add stay at the top, in view while a long deck scrolls (owner 2026-12-24). */}
+      <div className={styles.topBar} data-testid="to-collection-bar">
+        <p className={styles.summary} aria-live="polite">
+          {total > 0
+            ? t('toCollection.summary', {
+                copies: t('toCollection.copies', { count: total }),
+                zones: t('toCollection.zonesCount', { count: shown.length }),
+              })
+            : t('toCollection.nothingChosen')}
+        </p>
+        <div className={styles.actions}>
+          <Button variant="ghost" onClick={onClose}>
+            {tCommon('actions.cancel')}
+          </Button>
+          <Button type="submit" pending={send.isPending} disabled={!canAdd}>
+            {t('toCollection.add')}
+          </Button>
+        </div>
+        {error && (
+          <p role="alert" className={styles.error}>
+            {error}
+          </p>
+        )}
+      </div>
       <p className={styles.muted}>{t('toCollection.hint')}</p>
       <fieldset className={styles.zones}>
         <legend className={styles.legend}>{t('toCollection.zones')}</legend>
@@ -405,28 +429,6 @@ function Form({
         />
       </div>
       <LocationField choice={location} disabled={disabled} onLeave={onClose} />
-
-      <p className={styles.summary} aria-live="polite">
-        {total > 0
-          ? t('toCollection.summary', {
-              copies: t('toCollection.copies', { count: total }),
-              zones: t('toCollection.zonesCount', { count: shown.length }),
-            })
-          : t('toCollection.nothingChosen')}
-      </p>
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      )}
-      <div className={styles.actions}>
-        <Button variant="ghost" onClick={onClose}>
-          {tCommon('actions.cancel')}
-        </Button>
-        <Button type="submit" pending={send.isPending} disabled={!canAdd}>
-          {t('toCollection.add')}
-        </Button>
-      </div>
     </form>
   );
 }
