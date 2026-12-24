@@ -1683,7 +1683,13 @@ desktop/wide layouts (F5-i), versions and diff screens (F5-j), offline cache (F5
   capped at 99 copies." when the answer skipped some (that toast stays until dismissed), always with
   "Open list" → `/collection/wishlists?list=<id>`. A 404 (the list was deleted meanwhile) and any
   other error are shown in the dialog, which stays open. The action is not mirrored in the
-  `DeckActions` row (it needs the comparison the tab reads). Tests: `decks/DeckCollection.test.tsx`
+  `DeckActions` row (it needs the comparison the tab reads). The header also has "Add deck to collection" (owner request 2026-12-24,
+  `decks/DeckToCollection.tsx`, a `Modal` lg over `GET`/`POST /decks/:id/to-collection`, hooks `useDeckToCollectionPreview` / `useDeckToCollection`):
+  a checkbox per zone with its copy count (all marked, empty zones disabled, no workbench); from 860 px each zone is a table, below it a list of cards;
+  each line starts as one row with a printing select (the deck's printing preselected; options = the printings of that name) and a foil switch only for
+  printings that can be foil (commons and uncommons); "Choose per copy" splits a line with several copies; condition and language required (NM, English,
+  `OptionSelect required`); the location is `collection/LocationField` (suggests the default location, "Mark as default", the no-location error with its
+  link). Success: toast with "Open collection", collection, cards, locations and this deck's comparison refreshed; errors stay in the dialog. Tests: `decks/DeckCollection.test.tsx`
   over `withVsCollection` (`src/test/decks.ts`).
 - Tests: `src/test/fixtures/decks.ts` builds the decks with the rules library (legality as the server
   computes it), including the shape of the owner's migrated deck (legend, champion, 39 main, 12 runes,
