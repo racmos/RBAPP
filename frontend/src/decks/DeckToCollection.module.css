@@ -209,4 +209,33 @@
     justify-content: flex-end;
     gap: 8px;
   }
+
+  /* Summary, Cancel and Add at the top of the dialog, pinned while the body scrolls (owner
+     2026-12-24); it covers the body's padding so nothing shows above it, and is opaque like the
+     modal surface. */
+  .topBar {
+    position: sticky;
+    /* the body has padding: stick at its edge, or the scrolled content shows above the bar */
+    top: calc(-1 * var(--pad));
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
+    padding: 10px var(--pad);
+    border-bottom: 1px solid var(--line);
+    background-color: var(--bg-0);
+    background-image: linear-gradient(var(--panel-3), var(--panel-3));
+  }
+
+  .topBar .summary {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+
+  .topBar .error {
+    flex-basis: 100%;
+  }
 }

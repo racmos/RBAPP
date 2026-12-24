@@ -6,6 +6,7 @@
  */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { DeckToCollectionCopy, DeckVsCollection } from '@/api/types';
@@ -16,6 +17,7 @@ import { binder, lockedBox } from '@/test/fixtures/locations';
 import { withLocations } from '@/test/locations';
 import { failure } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
+import { SRC_DIR, declsFor, readCss } from '@/test/css';
 import { renderApp } from '@/test/renderApp';
 import { findToast, installWishlists, signedIn } from '@/test/wishlists';
 
@@ -202,6 +204,46 @@ describe('Add deck to collection', () => {
     await waitFor(() => expect(vs.reads).toBeGreaterThan(reads));
     await userEvent.click(screen.getByRole('button', { name: 'Open collection' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/riftbound/app/collection'));
+  }, 30000);
+
+  it('keeps Cancel and Add at the top, with the summary, before the zones (owner 2026-12-24)', async () => {
+    withLocations([binder]);
+    withToCollection(rivenToCollection);
+    const { dialog } = await openDialog();
+    const add = addButton(dialog);
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+    const zones = within(dialog).getByRole('group', { name: 'Zones' });
+    const before = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(cancel, zones)).toBe(true);
+    expect(before(add, zones)).toBe(true);
+    // the summary sits in the same bar as the buttons
+    const bar = add.closest('[data-testid="to-collection-bar"]');
+    expect(bar).not.toBeNull();
+    expect(within(bar as HTMLElement).getByText(/copies? from/)).toBeVisible();
+    // and the bar stays in view while a long deck scrolls
+    const css = readCss(join(SRC_DIR, 'decks/DeckToCollection.module.css'));
+    expect(declsFor(css, '.topBar')).toEqual(
+      expect.arrayContaining([
+        { prop: 'position', value: 'sticky' },
+        { prop: 'top', value: 'calc(-1 * var(--pad))' },
+      ]),
+    );
+  }, 30000);
+
+  it('shows an error next to Add, in the top bar', async () => {
+    withLocations([binder]);
+    withToCollection(rivenToCollection, () =>
+      failure(400, {
+        error: 'Bad Request',
+        message: 'This card has no foil version.',
+        code: 'foil_not_allowed',
+      }),
+    );
+    const { dialog } = await openDialog();
+    await userEvent.click(addButton(dialog));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.closest('[data-testid="to-collection-bar"]')).not.toBeNull();
   }, 30000);
 
   it('an error stays in the dialog', async () => {

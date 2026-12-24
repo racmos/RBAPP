@@ -1691,7 +1691,8 @@ desktop/wide layouts (F5-i), versions and diff screens (F5-j), offline cache (F5
   each line starts as one row with a printing select (the deck's printing preselected; options = the printings of that name) and a foil switch only for
   printings that can be foil (commons and uncommons); "Choose per copy" splits a line with several copies; condition and language required (NM, English,
   `OptionSelect required`); the location is `collection/LocationField` (suggests the default location, "Mark as default", the no-location error with its
-  link). Success: toast with "Open collection", collection, cards, locations and this deck's comparison refreshed; errors stay in the dialog. Tests: `decks/DeckCollection.test.tsx`
+  link). The summary ("N copies from M zones"), Cancel and Add sit in a bar pinned at the TOP of the dialog (`.topBar`, sticky), with
+  the error next to them, so they stay in view on a long deck, on desktop and on a phone (owner 2026-12-24). Success: toast with "Open collection", collection, cards, locations and this deck's comparison refreshed; errors stay in the dialog. Tests: `decks/DeckCollection.test.tsx`
   over `withVsCollection` (`src/test/decks.ts`).
 - Tests: `src/test/fixtures/decks.ts` builds the decks with the rules library (legality as the server
   computes it), including the shape of the owner's migrated deck (legend, champion, 39 main, 12 runes,
