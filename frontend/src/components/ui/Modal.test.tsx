@@ -98,6 +98,19 @@ describe('Modal (F2-f S10)', () => {
     );
   });
 
+  it('keeps a tall lg or xl modal inside the phone screen so its body scrolls (deck to collection, 2026-12-24)', () => {
+    const css = readCss(join(SRC_DIR, 'components/ui/Modal.module.css'));
+    const phone = rules(css).filter((rule) => rule.atRules.includes('media (max-width: 679.98px)'));
+    for (const selector of ['.lg .surface', '.xl .surface']) {
+      const maxHeights = phone
+        .filter((rule) => rule.selectors.includes(selector))
+        .flatMap((rule) => rule.decls.filter((decl) => decl.prop === 'max-height'));
+      // never unbounded: a surface taller than the screen would push its buttons out of reach
+      expect(maxHeights.length, selector).toBeGreaterThan(0);
+      expect(maxHeights.at(-1)!.value, selector).toBe('100dvh');
+    }
+  });
+
   it('still renders the title and content', async () => {
     await renderModal({ size: 'xl' });
     expect(screen.getByRole('heading', { name: 'Test modal' })).toBeVisible();
