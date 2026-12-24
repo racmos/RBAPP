@@ -526,3 +526,66 @@ class TestDefault:
         assert [(item['code'], item['is_default']) for item in locations.location_items(ana)] == [
             ('A', True), ('B', False)]
         assert locations.owned_item(ana, b.rbloc_id)['is_default'] is False
+
+
+# --- assign_many: copies just added put in one location, the caller commits ---------------
+
+class TestAssignMany:
+    def test_puts_unassigned_copies_of_several_lines_in_one_location(self, ana):
+        first, second = _line('1', qty=3), _line('2', qty=2)
+        a, b = locations.create_location(ana, 'A'), locations.create_location(ana, 'B')
+        locations.assign_copies(ana, first, b.rbloc_id, 1)
+        locations.assign_copies(ana, first, a.rbloc_id, 1)
+        located = locations.assign_many(ana, a.rbloc_id, {first: 1, second: 2})
+        assert located.rbloc_id == a.rbloc_id
+        db.session.commit()
+        assert _held(first) == {'A': 2, 'B': 1}
+        assert _held(second) == {'A': 2}
+        assert (_quantity(first), _quantity(second)) == (3, 2)
+
+    def test_it_does_not_commit(self, ana):
+        line_id = _line(qty=2)
+        a = locations.create_location(ana, 'A')
+        locations.assign_many(ana, a.rbloc_id, {line_id: 2})
+        db.session.rollback()
+        assert _held(line_id) == {}
+
+    def test_a_locked_location_is_refused_and_changes_nothing(self, ana):
+        line_id = _line(qty=2)
+        a = locations.create_location(ana, 'A')
+        locations.set_locked(ana, a.rbloc_id, True)
+        with pytest.raises(locations.LocationLocked) as exc:
+            locations.assign_many(ana, a.rbloc_id, {line_id: 1})
+        assert exc.value.locked == [{'location_id': a.rbloc_id, 'code': 'A'}]
+        db.session.commit()
+        assert _held(line_id) == {}
+
+    def test_another_users_location_or_line_is_not_found(self, ana, bo):
+        mine, theirs = _line(qty=2), _line(qty=2, user='bo')
+        a, other = locations.create_location(ana, 'A'), locations.create_location(bo, 'A')
+        with pytest.raises(locations.LocationNotFound):
+            locations.assign_many(ana, other.rbloc_id, {mine: 1})
+        with pytest.raises(locations.LocationNotFound):
+            locations.assign_many(ana, 999999, {mine: 1})
+        with pytest.raises(locations.LineNotFound):
+            locations.assign_many(ana, a.rbloc_id, {mine: 1, theirs: 1})
+        db.session.commit()
+        assert _held(mine) == {} and _held(theirs) == {}
+
+    def test_more_than_the_unassigned_copies_is_refused(self, ana):
+        line_id = _line(qty=3)
+        a, b = locations.create_location(ana, 'A'), locations.create_location(ana, 'B')
+        locations.assign_copies(ana, line_id, b.rbloc_id, 2)
+        with pytest.raises(locations.LocationOverQuantity) as exc:
+            locations.assign_many(ana, a.rbloc_id, {line_id: 2})
+        assert (exc.value.available, exc.value.requested) == (1, 2)
+        db.session.commit()
+        assert _held(line_id) == {'B': 2}
+
+    @pytest.mark.parametrize('qty', [0, -1])
+    def test_a_quantity_under_one_is_refused(self, ana, qty):
+        line_id = _line(qty=3)
+        a = locations.create_location(ana, 'A')
+        with pytest.raises(ValueError):
+            locations.assign_many(ana, a.rbloc_id, {line_id: qty})
+        assert _held(line_id) == {}

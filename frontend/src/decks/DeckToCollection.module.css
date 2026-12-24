@@ -1,0 +1,212 @@
+@layer components {
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .form p {
+    margin: 0;
+  }
+
+  .muted {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .zones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  .legend {
+    width: 100%;
+    margin-bottom: 4px;
+    padding: 0;
+    font-weight: 700;
+  }
+
+  .lines {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .section {
+    min-width: 0;
+  }
+
+  .sectionTitle {
+    margin: 0 0 6px;
+    font-size: 14px;
+  }
+
+  /* Below 860 px: one card per row of copies. */
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .card {
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel-2);
+  }
+
+  .cardInner {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+  }
+
+  .cardBody {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .cardActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+  }
+
+  .thumb {
+    width: 44px;
+  }
+
+  .name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .count {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .control {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .control select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .controlLabel {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* From 860 px: a table per zone. */
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  .table th,
+  .table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  .table thead th {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .table thead th:nth-child(1) {
+    width: 38%;
+  }
+
+  .table thead th:nth-child(2) {
+    width: 20%;
+  }
+
+  .table thead th:nth-child(4) {
+    width: 16%;
+  }
+
+  .table .controlLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .cellCard {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    font-weight: 400;
+  }
+
+  .cellCard .thumb {
+    flex: none;
+    width: 36px;
+  }
+
+  .cellCount {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .values {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 10px;
+  }
+
+  .summary {
+    font-weight: 700;
+  }
+
+  .error {
+    color: var(--red-text);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}

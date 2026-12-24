@@ -4,6 +4,9 @@ import type {
   DeckCard,
   DeckDetail,
   DeckListItem,
+  DeckToCollectionBody,
+  DeckToCollectionPreview,
+  DeckToCollectionResult,
   DeckVsCollection,
   MissingToWishlistResult,
 } from '@/api/types';
@@ -94,6 +97,38 @@ export function withVsCollection(
       calls.posts.push(body);
       const id = typeof body.wishlist_id === 'number' ? body.wishlist_id : 1;
       return result ? ok(result(id)) : failure(500, { error: 'Internal Server Error' });
+    }),
+  );
+  return calls;
+}
+
+/**
+ * `GET /decks/:id/to-collection` answers `preview` and `POST /decks/:id/to-collection` answers
+ * `answer(body)` (a `Response` from `ok` / `failure`). Returns the count of reads and the bodies
+ * posted.
+ */
+export function withToCollection(
+  preview: DeckToCollectionPreview,
+  answer: (body: DeckToCollectionBody) => Response = (body) =>
+    ok<DeckToCollectionResult>({
+      added: {
+        copies: body.copies.reduce((sum, copy) => sum + copy.qty, 0),
+        lines: body.copies.length,
+        merged: 0,
+      },
+      location: { id: body.location_id, code: 'B001-F001-P0001' },
+    }),
+) {
+  const calls = { reads: 0, posts: [] as DeckToCollectionBody[] };
+  server.use(
+    http.get(`${API}/decks/:id/to-collection`, () => {
+      calls.reads += 1;
+      return ok(preview);
+    }),
+    http.post(`${API}/decks/:id/to-collection`, async ({ request }) => {
+      const body = (await request.json()) as DeckToCollectionBody;
+      calls.posts.push(body);
+      return answer(body);
     }),
   );
   return calls;

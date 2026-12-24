@@ -1057,6 +1057,46 @@ export type MissingToWishlistResult = {
   total_missing_names: number;
 };
 
+// --- Deck to collection (2026-12-24) ---
+
+/** One printing of a card name offered by "Add deck to collection"; `foilable` = it can be
+ *  foil (commons and uncommons, never runes). */
+export type DeckPrinting = {
+  set_id: string;
+  card_id: string;
+  image_src: string | null;
+  rarity: string;
+  is_base: boolean;
+  foilable: boolean;
+};
+
+/** One printing of a deck zone with its copies and every printing of its name. */
+export type DeckToCollectionLine = { card: CardMini; qty: number; printings: DeckPrinting[] };
+
+/** `GET /decks/:id/to-collection`: the current version per zone, in the dialog's order
+ *  (legend, champion, main, battlefields, runes, sideboard), empty zones included. */
+export type DeckToCollectionPreview = {
+  zones: { zone: DeckSectionZone; copies: number; lines: DeckToCollectionLine[] }[];
+  defaults: { condition: string; language: string };
+};
+
+/** One chosen copy group of `POST /decks/:id/to-collection`. */
+export type DeckToCollectionCopy = { set: string; id: string; foil: boolean; qty: number };
+
+export type DeckToCollectionBody = {
+  copies: DeckToCollectionCopy[];
+  condition: string;
+  language: string;
+  location_id: number;
+};
+
+/** `POST /decks/:id/to-collection`: `lines` = distinct printing + foil, `merged` = those that
+ *  joined an existing collection line. */
+export type DeckToCollectionResult = {
+  added: { copies: number; lines: number; merged: number };
+  location: { id: number; code: string };
+};
+
 // --- Wishlists (F3-f-2) ---
 
 /** `Wishlist` of `GET /wishlists` (keys in the API order). */

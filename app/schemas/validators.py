@@ -535,6 +535,26 @@ class DeckMissingToWishlist(BaseModel, extra='ignore'):
     wishlist_id: Optional[_WishlistId] = None
 
 
+class DeckToCollectionCopy(BaseModel, extra='ignore'):
+    """One choice of POST /decks/<id>/to-collection: `qty` copies of a printing, foil or not."""
+    set: _CardKey
+    id: _CardKey
+    foil: StrictBool = False
+    qty: Annotated[StrictInt, Field(ge=1, le=99)]
+
+
+class DeckToCollection(BaseModel, extra='ignore'):
+    """POST /decks/<id>/to-collection body (deck to collection, 2026-12-24): the chosen copies
+    (1-200 choices), condition and language (absent or null = NM / English, applied by the
+    service) and the location the copies go to (required)."""
+    copies: List[DeckToCollectionCopy] = Field(..., min_length=1, max_length=200)
+    condition: _Condition = None
+    language: Optional[str] = Field(None, max_length=40)
+    location_id: Annotated[StrictInt, Field(ge=1)]
+
+    _language = field_validator('language')(lambda cls, v: _language(v))
+
+
 class WishlistCreate(BaseModel, extra='ignore'):
     """POST /wishlists body: the name is trimmed (1-80 characters)."""
     name: _WishlistName

@@ -73,6 +73,14 @@
       max-height: none;
       border-radius: 0;
     }
+
+    /* A tall one stays inside the screen: its body scrolls and the buttons at the end stay
+       reachable (without this the surface grew past the screen and cut them off). */
+    .lg .surface,
+    .xl .surface {
+      max-height: 100vh;
+      max-height: 100dvh;
+    }
   }
 
   /* `fullScreenBelow="md"`: the same full screen up to 860 px (a list needs the room, CM-f). */
